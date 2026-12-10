@@ -13,6 +13,10 @@ The minimal sequence for the day, from dry runs. Every command here was run for 
 
 ## 00:00 to 01:00: live stub
 
+**One command (25 s measured):** from the kit folder, `bin/new-game.sh vbl-<name>`. It copies `templates/game` (playable shell with the whole stranger checklist, `THEME` object, `players[]`, solo + same-screen 2-player, `AGENTS.md` for hackathon mode, `vercel.json`) into `../game`, then creates the GitHub repo and the Vercel project, turns on analytics, makes `og.png` and ships with a verified live URL. Then replace the `GAME` section with the real game.
+
+The manual steps below are the fallback if the script fails.
+
 From `C:\repo\vibers-league-workspace` (the repo/project name can differ from the folder name):
 
 ```bash
