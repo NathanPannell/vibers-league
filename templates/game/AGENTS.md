@@ -11,6 +11,19 @@ This folder is a 60-minute competition build. Speed and a working public URL bea
 - Use `rng()` (seeded) instead of `Math.random()` for spawns and layouts, and skip players with `p.remote` in physics and scoring, so the online pack keeps working. Juice helpers: `hitstop`, `flash`, `squash`/`sqScale`, `shake`, `burst`, `floatText`, `music`.
 - Feature packs (online 1v1, global leaderboard) and how to add them: the `vbl` skill, `packs/README.md` in the kit.
 
+## Two-chat mode (the default from VBL 002)
+
+Two chats share this folder: the **primary** (gameplay) and the **orchestrator** (art, animation, music, sfx, voice, UI). See the kit's `RUNBOOK.md`, "Two-chat mode".
+
+- **Primary owns:** `index.html`, `CONTRACT.md`, `DIRECTION.md`, `og.jpg`.
+- **Orchestrator owns:** `assets.js`, every other top-level `.js`/`.css` file, `work/`.
+
+Never edit the other chat's files.
+
+- **Gameplay calls art and audio only through** `asset('NAME', 'fn', ...)`, with a placeholder fallback. `hasAsset('NAME')` tells you whether a file is loaded.
+- **The orchestrator publishes** with `bin/publish.sh` (atomic swap, headless smoke test, rollback).
+- **Both chats ship** with `ship.sh`, which takes `.ship.lock`, so a second ship waits for the first.
+
 ## Loop (every change)
 
 1. Test locally in the **built-in browser** (`mcp__Claude_Browser__*`; for this folder it replaces the global "use Chrome" rule, because it is faster and emulates phones): `preview_start` name `game`, play it, `resize_window` preset `mobile`, `read_console_messages` onlyErrors. The only expected local console error is the 404 for `/_vercel/insights/script.js`.

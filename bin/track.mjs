@@ -55,10 +55,11 @@ if (cmd === 'start') {
   let input = ''; try { input = fs.readFileSync(0, 'utf8'); } catch {}
   const dir = gameDir(); if (!dir) process.exit(0);
   let j = {}; try { j = JSON.parse(input || '{}'); } catch {}
-  if (args[0] === 'prompt') append(dir, 'prompt', '', j.prompt || '');
+  const who = process.env.VBL_ROLE || (j.session_id ? 's:' + String(j.session_id).slice(0, 6) : '');   // two chats share one timeline
+  if (args[0] === 'prompt') append(dir, 'prompt', '', (who ? `[${who}] ` : '') + (j.prompt || ''));
   else if (args[0] === 'stop') {
     const lp = [...rows(dir)].reverse().find((x) => x.event === 'prompt');
-    append(dir, 'turn-end', lp ? Date.now() - lp.t : '', lp ? `turn for prompt at ${lp.clock}` : '');
+    append(dir, 'turn-end', lp ? Date.now() - lp.t : '', (who ? `[${who}] ` : '') + (lp ? `turn for prompt at ${lp.clock}` : ''));
   }
 } else if (cmd === 'now') {
   const dir = gameDir(); if (!dir) { console.log('no clock running'); process.exit(0); }
@@ -75,6 +76,7 @@ if (cmd === 'start') {
   console.log(`Iterations (prompt -> live)    ${stats(ms('iteration'))}`);
   console.log(`Claude turns (prompt -> done)  ${stats(ms('turn-end'))}`);
   console.log(`Prompts                        ${r.filter((x) => x.event === 'prompt').length}`);
+  { const pub = r.filter((x) => x.event === 'publish'); if (pub.length) console.log(`Asset publishes                ${pub.length}  (${[...new Set(pub.map((x) => String(x.detail).split(':')[0]))].join(', ')})`); }
   for (const e of ['new-game', 'bell', 'rollback', 'pack']) if (ms(e).length) console.log(`${e.padEnd(31)}${stats(ms(e))}`);
   console.log('\nTimeline');
   for (const x of r) console.log(`  ${x.clock}  ${x.event.padEnd(13)} ${(x.ms == null || isNaN(x.ms) ? '' : fmt(x.ms)).padStart(7)}  ${x.detail}`);

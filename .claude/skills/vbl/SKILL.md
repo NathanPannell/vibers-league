@@ -1,6 +1,6 @@
 ---
 name: vbl
-description: Run a Vibers League 60-minute solo game build (episode or dry run) - rules that disqualify, the bell-to-60:00 timeline, the one-command bootstrap, the ~7 s ship loop, local testing in the built-in browser, the stranger checklist, the twist and freeze protocol, and the optional feature packs (online multiplayer, global leaderboard). Use when the user says "VBL", "Vibers League", "dry run", "the bell", "start the build", or starts a timed game build from the vibers-league kit.
+description: Run a Vibers League 60-minute solo game build (episode or dry run) - rules that disqualify, the bell-to-60:00 timeline, the one-command bootstrap, the ~7 s ship loop, local testing in the built-in browser, the stranger checklist, the twist and freeze protocol, and the optional feature packs (online multiplayer, global leaderboard). Use when the user says "VBL", "Vibers League", "dry run", "the bell", "start the build", or starts a timed game build from the vibers-league kit. In two-chat mode this is the PRIMARY (gameplay) chat; the art/audio chat uses vbl-orchestrator.
 ---
 
 # Vibers League build
@@ -27,7 +27,8 @@ Kit repo: `C:\repo\vibers-league-workspace\vibers-league` (this skill, `bin/`, `
 | 05–30 | Depth that survives any twist: a second mechanic, juice, difficulty curve tuned by playing, one feature pack if it fits the brief. Ship every ~10 min. |
 | 30:00 | Twist card. Re-read it, write it as a comment at the top of `index.html`, build the smallest version that clearly satisfies it, put it on the title screen, ship. |
 | 30–55 | Make the twist good, then polish. |
-| 55:00 | Freeze. Final ship. Check prod: fresh load, a full round, phone size, console errors. Wipe test rows. Paste the URL into the VIBERS League app. Broken? `bin/rollback.sh` (4 s). |
+| 50:00 | Share card: `node ../vibers-league/bin/og.mjs "Title" "Pitch"`, ship, `og.mjs --check` (WhatsApp preview: real picture ≤ 300 KB, correct text). |
+| 55:00 | Freeze. Final ship. Check prod: `bin/smoke.mjs --url <prod>`, then a full round yourself at phone size, console errors, everything the user asked for visible at 375x812. Wipe test rows. Paste the URL into the VIBERS League app. Broken? `bin/rollback.sh` (4 s). |
 | 60:00 | Stop. |
 
 ## Commands
@@ -52,6 +53,19 @@ Read `packs/README.md` before using one: what each needs at the bell, how long i
 - **Look and sound:** delegate to the `vbl-art-director` and `vbl-sound-designer` agents (kit `.claude/agents/`), which use the `materials` and `audio` packs: [packs/art/README.md](packs/art/README.md), [packs/audio/README.md](packs/audio/README.md). Brief them with a concrete material and mood, never "make it look nice".
 - **3D:** the `vbl-3d-artist` agent and the `world3d` pack (three.js r186 from a CDN, clay/candy/ink looks, jelly/glass/clay materials, diorama or chase camera, ghosts wired): [packs/art/README-3d.md](packs/art/README-3d.md). 2D + materials is the safer default; 3D pays off for diorama hoppers, lane runners, toy and tabletop briefs.
 - **Music:** `AUD.compose({ base: 'boss'|'lofiS'|'chase', seed, minutes })` makes a several-minute arranged song on demand (user's favourites: sampled lofi, boss, chase; never chip or toon).
+
+## Two-chat mode: you are the PRIMARY (the default from VBL 002)
+
+The user runs two chats in this kit folder: you, **VBL primary** (gameplay), and **VBL orchestrator** (art, animation, models, music, sfx, voice, UI), which uses the `vbl-orchestrator` skill and its own looping agents. Full startup in `RUNBOOK.md`, "Two-chat mode".
+
+- **Name this chat** "VBL primary" (`mcp__ccd_session_mgmt__set_session_title` with `session_id: "self"`, or ask the user). Find the other with `ListAgents` and message it by name with `SendMessage`. Keep messages to one or two sentences.
+- **You own** `index.html`, `CONTRACT.md`, `DIRECTION.md` and `og.jpg`. **Never edit** `assets.js` or any asset file the orchestrator publishes, and never spawn art or audio agents yourself. Art feedback from the user goes to the orchestrator in one sentence, unless it is a gameplay change.
+- **In the first ~5 minutes,** write `DIRECTION.md` (brief, core loop in one sentence, characters, look, sound) and the `CONTRACT.md` rows for every asset the game needs. Then tell the orchestrator "direction and contract ready".
+- **Call every asset through `asset('NAME', 'fn', ...)`** with a placeholder fallback (a coloured box, a template beep), so gameplay never waits on art. Wire every contract action from the start, even ones not built yet.
+- **When the orchestrator says** "X now supports Y", add the one call it gives you.
+- **Your focus is the core loop.** One sentence, locked by ~15:00. The twist changes who does what in that sentence; it doesn't add a layer (dry run 03's loop got convoluted by stacking layers).
+- **At 30:00,** update `DIRECTION.md` with the twist and send the orchestrator one sentence. At 50:00 you run the share card. The orchestrator ships its final art at 50:00 on its own.
+- **Ship as usual.** `ship.sh` waits if the orchestrator is mid-ship.
 
 ## Dry runs in pilot mode
 

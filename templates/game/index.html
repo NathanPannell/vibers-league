@@ -32,6 +32,8 @@
 <button id="mute" class="ui" aria-label="Toggle sound">🔊 Sound</button>
 <div id="modes" class="ui"></div>
 <button id="share" class="ui" hidden>Share score</button>
+<!-- Art, animation, music, UI: assets.js loads the files the orchestrator chat publishes (two-chat mode). Never edit it from the primary. -->
+<script src="assets.js"></script>
 <script>
 (() => {
 // ===================================================================
@@ -162,6 +164,14 @@ async function shareCard(){
 shareBtn.addEventListener('click', async e => {
   e.stopPropagation(); const label = await shareCard(); if(label) shareBtn.textContent = label;
 });
+
+// ---------- assets (two-chat mode): call published art/audio safely ----------
+// asset('RATS', 'build', W3, 0) calls window.RATS.build(...) if that file is loaded and returns undefined if it is
+// missing or throws, so gameplay always has a fallback and a bad asset can't crash a round. See CONTRACT.md.
+const assetWarned = {};
+function asset(name, fn, ...a){ const o = window[name]; if(!o || typeof o[fn] !== 'function') return undefined;
+  try { return o[fn](...a); } catch(e){ if(!assetWarned[name + fn]){ assetWarned[name + fn] = 1; console.warn('asset ' + name + '.' + fn + ' threw:', e); } return undefined; } }
+const hasAsset = name => typeof window[name] === 'object' && window[name] !== null;
 
 // ---------- hooks for packs ----------
 const hooks = {};

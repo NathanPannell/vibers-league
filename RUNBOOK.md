@@ -106,15 +106,17 @@ Use the built-in pane for the loop. Use Chrome once at the freeze if you want a 
 - Buttons stop `pointerdown` propagation, and keydown blurs a focused button so Space doesn't press it.
 - Title, description, OG and Twitter meta, inline SVG favicon.
 
-## Share image (1 s)
+## Share card for WhatsApp, iMessage and X (50:00, about 10 s)
+
+`new-game.sh` makes a placeholder `og.png` the night before, which is a picture of the template, not your game. Dry run 03 shipped like that, with a stale description containing a stray backslash. Once the game has its real look, run this from the game folder:
 
 ```bash
-"/c/Program Files/Google/Chrome/Application/chrome.exe" --headless=new --disable-gpu --hide-scrollbars \
-  --screenshot="$(cygpath -m "$PWD")/og.png" --window-size=1200,630 --virtual-time-budget=1500 \
-  "file:///$(cygpath -m "$PWD")/index.html"
+node ../vibers-league/bin/og.mjs "Game title" "One-sentence pitch a stranger understands" [--at play]
+../vibers-league/bin/ship.sh "share card"
+node ../vibers-league/bin/og.mjs --check        # what WhatsApp will fetch from prod
 ```
 
-Point `og:image` and `twitter:image` at the absolute `https://$G.vercel.app/og.png`, with `twitter:card` set to `summary_large_image`.
+It screenshots the real game at 1200x630 (the title screen by default; `--at play` for an action shot) and encodes `og.jpg` at 300 KB or less, because WhatsApp shows no picture above that. It also rewrites the title, description, `og:*` and `twitter:*` tags with proper escaping, and gives the image URL a `?v=` so WhatsApp's cache can't keep an old card. `--check` fetches prod the way WhatsApp does and fails on a missing title or description, a template token, a stray backslash, a relative or non-https image, a wrong type or an image over 300 KB. A link already pasted into a chat before the fix keeps its old preview in that chat.
 
 ## Iframe harness (any browser): portrait and landscape in one screenshot
 
@@ -148,11 +150,51 @@ Say out loud: the one-sentence game and why it fits the brief; what the kit alre
 
 ## 55:00 freeze
 
-At 55:00 stop features. Final `ship.sh`, then load the printed `?v=<sha>` prod URL, play one round, check the console and the phone size. Paste the URL into the VIBERS League app. At 60:00 nothing else gets pushed.
+At 55:00 stop features. Final `ship.sh`, then:
+
+- `node ../vibers-league/bin/smoke.mjs --url https://$G.vercel.app/` (fresh load plus a 6 s round, fails on any page error);
+- play one round yourself at phone size and check the console;
+- run `og.mjs --check`;
+- confirm everything the user asked for is visible at 375x812;
+- wipe test rows.
+
+Then paste the URL into the VIBERS League app. At 60:00 nothing else gets pushed.
 
 ## After the episode
 
 Nothing to do for dry runs except delete: `gh repo delete NathanPannell/$G --yes` and `vercel project rm $G` (both irreversible, so only for practice repos).
+
+## Two-chat mode: primary (gameplay) + orchestrator (art and audio)
+
+This is the default from VBL 002. Two Claude Code chats work in this kit folder on the same game folder:
+
+| Chat | Name it | Owns | Does |
+|---|---|---|---|
+| 1 | **VBL primary** | `index.html`, `CONTRACT.md`, `DIRECTION.md`, `og.jpg` | gameplay with you: rules, controls, bots, scoring, lobby, tuning, the twist, the share card |
+| 2 | **VBL orchestrator** | `assets.js`, every asset file (`*.js` and `*.css` besides index), `work/` | runs looping `vbl-asset-loop` agents for models, animation, music, sfx, voice and UI; publishes and ships them safely |
+
+They exchange one or two sentences, cross-session, only when something changes. You can talk to either one, for example art feedback straight to the orchestrator.
+
+**Setup, once per machine:** both chats must run in the **same permission mode** (bypass), or messages between them are held for approval. The kit's `.claude/settings.json` hooks log both chats' prompts to `timeline.tsv`.
+
+**Starting a build:**
+
+1. **Open chat 1 in this folder and say:**
+   > You're the VBL primary for <game folder, e.g. ../game or ../dryruns/vbl-dry-4>. Name this chat "VBL primary". Here's the brief: <brief>.
+
+   It renames itself, deals with the clock and bell as usual, writes `DIRECTION.md` and the first `CONTRACT.md` rows within about 5 minutes, and builds gameplay with placeholders behind `asset()` calls.
+2. **Open chat 2 in this folder and say:**
+   > You're the VBL orchestrator for <same game folder>. Name this chat "VBL orchestrator".
+
+   It loads the `vbl-orchestrator` skill, finds "VBL primary" with `ListAgents`, reads the direction and contract, spawns up to 5 looping asset agents, and keeps them on the schedule: v0 within 5 minutes, v1 by 15:00, timed improvement rounds, lock at 45:00, final ship at 50:00.
+3. **At 30:00** the primary updates `DIRECTION.md` with the twist and sends the orchestrator one sentence. Gameplay and art both re-plan without blocking each other.
+
+**Safety nets:**
+
+- `ship.sh` takes a lock, so the two chats can't deploy at once; the second one waits.
+- `ship.sh` syntax-checks every top-level `.js` file.
+- `publish.sh` swaps a file atomically, smoke-tests the whole game headless, and rolls back on failure.
+- The game reaches every asset through `asset()`, which falls back to the placeholder if a file is missing or throws.
 
 ## Pilot-mode dry run (you drive)
 
