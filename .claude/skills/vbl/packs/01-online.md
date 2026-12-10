@@ -14,4 +14,4 @@
 
 **Test (as done):** host in the built-in browser, guest in Chrome on `?join=CODE`. Check both `__game.players` agree after the round, rematch from the guest side, `?join=ZZZZ` shows the dead-link message and cleans the URL.
 
-**Failure modes:** strict NAT or corporate wifi can block WebRTC with no TURN server (falls back to a message: "play 2 players on one screen"). The PeerJS broker is a free third-party service. A backgrounded tab stops sending, so the opponent is declared out after 6 s.
+**Failure modes:** on mobile data (how the VBL room plays) WebRTC through carrier NAT with no TURN server fails often, so use this as a bonus mode, not the core. Strict NAT or corporate wifi can block WebRTC with no TURN server (falls back to a message: "play 2 players on one screen"). The PeerJS broker is a free third-party service. A backgrounded tab stops sending, so the opponent is declared out after 6 s.

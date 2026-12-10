@@ -6,7 +6,7 @@ const LB = (() => {
   const box = document.createElement('div');
   box.className = 'ui';
   box.style.cssText = 'left:50%;top:7%;transform:translateX(-50%);display:none;gap:8px;align-items:center;background:rgba(0,0,0,.55);padding:10px 12px;border-radius:14px';
-  box.innerHTML = `<span style="color:#ffd34d;font:700 15px system-ui">Top 10! Your initials</span>
+  box.innerHTML = `<span style="color:#ffd34d;font:700 15px system-ui;white-space:nowrap">Top 10!</span>
     <input maxlength="3" autocapitalize="characters" autocomplete="off" spellcheck="false" style="width:4.2em;font:800 20px ui-monospace,monospace;text-transform:uppercase;text-align:center;padding:6px;border-radius:8px;border:0">
     <button style="background:#ffd34d;border:0;border-radius:8px;font:800 15px system-ui;padding:9px 12px;cursor:pointer">Save</button>
     <button data-skip style="background:transparent;color:#fff;border:1px solid rgba(255,255,255,.4);border-radius:8px;font:600 13px system-ui;padding:8px 10px;cursor:pointer">Skip</button>`;

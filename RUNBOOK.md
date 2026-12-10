@@ -2,7 +2,26 @@
 
 The minimal sequence for the day, from dry runs. Every command here was run for real in a dry run. Hackathon mode: commit straight to `main`, no PRs, no CI.
 
-## Before the bell (allowed: tools only, no repo, no deployment)
+## The organisers' prep guide (VBL 002, received 2026-12-09)
+
+`VBL 002 Viber Prep Guide.pdf` is more specific than the website rules and changes the plan:
+
+- **Prepared work is allowed:** "Code, art, characters or sound you made ahead are all allowed, as long as they fit the brief." Tell them what you brought before the clock starts (DISCLOSURE.md).
+- **Repo and hosting are set up ahead:** "Bring your own new repo. Clone it to the computer you will build on", connect hosting to it, keep API keys in an env file. This contradicts the website's "nothing may exist before the bell" (section 8); the guide is newer and specific to this episode. Worth a one-line confirmation to ash@vibersleague.com that the Neon database may be created ahead too.
+- **The seed-phrase commit proves the start:** when the clock starts, the viber view shows a seed phrase. Commit it and push right away: `bin/bell.sh "<phrase>"` (2.6 s measured).
+- **The room plays on phones, on mobile data, up to 50 at once, via a QR code.** Rules must be obvious on a phone with no narration. Network load is "your single point of failure": the static page plus Vercel functions plus Neon HTTP handled 50 concurrent page loads, reads and writes, all under 0.6 s (dry run 02).
+- **The audience votes on you as well as the game:** your personality, thought process and how you explain your ideas. Narrate what you are asking the agent and why (see "Talking points").
+- **Remote:** you build from your own computer, in the VIBERS League app by 5:15 PM, clock at 6:00 PM (Vancouver), noise-cancelling headphones, stable wifi. Paste the live URL into the app before the buzzer.
+- **Know how to roll back:** `bin/rollback.sh` (4 s measured).
+- Finish prep by 2026-12-11; check every login the night before; check plan limits ("a rate limit at minute 40 ends your build").
+
+## Night before (2026-12-11)
+
+- [ ] `bin/new-game.sh vbl-002` (or the name you want in the QR code). It creates the repo, the Vercel project, analytics and a live placeholder. Optional: `bin/pack-leaderboard.sh` from the game folder if the database ahead is confirmed OK.
+- [ ] Logins green: `gh auth status`, `vercel whoami`, `neonctl me`, Claude Code plan and usage.
+- [ ] Practice `bin/bell.sh`, `bin/ship.sh`, `bin/rollback.sh 1` then `bin/rollback.sh 0` on the real repo, then reset its `index.html` to the template.
+
+## Before the bell
 
 - [ ] Tools current (checked 2026-12-09): Node 24.22.3, npm 12.2.3, Vercel CLI 68.9.0, gh 2.106.1, Git 2.56. Upgrade with `winget upgrade --id OpenJS.NodeJS.24` (and `GitHub.cli`, `Git.Git`), `npm i -g npm@latest vercel@latest`. The winget installers raise a Windows admin prompt, so do this well before the bell and watch for it.
 - [ ] `vercel project web-analytics --help` works (CLI 50 lacked it). Vercel CLI 68 changed its output (JSON with `productionUrl`, `Aliased` without a colon): anything that parses it must be re-tested after an upgrade. `bin/ship.sh` handles both.
@@ -11,7 +30,11 @@ The minimal sequence for the day, from dry runs. Every command here was run for 
 - [ ] Tell the session at the start: "use the built-in browser for testing" (the global CLAUDE.md defaults to Chrome; see Browsers below).
 - [ ] Have a game idea shortlist in your head (not in a file in a repo): one-button or arrow-key, 30–90 s rounds, rising difficulty, something that can absorb a twist (second player, theme, new mechanic).
 
-## 00:00 to 01:00: live stub
+## 00:00: seed commit
+
+From the game folder, as soon as the phrase shows: `../vibers-league/bin/bell.sh "<seed phrase>"`. It writes `SEED.txt` and a comment at the top of `index.html`, commits, pushes and checks GitHub has it. Then `ship.sh` when the first real change is in.
+
+## 00:00 to 01:00: live stub (only if the repo was not set up the night before)
 
 **One command (25 s measured):** from the kit folder, `bin/new-game.sh vbl-<name>`. It copies `templates/game` (playable shell with the whole stranger checklist, `THEME` object, `players[]`, solo + same-screen 2-player, `AGENTS.md` for hackathon mode, `vercel.json`) into `../game`, then creates the GitHub repo and the Vercel project, turns on analytics, makes `og.png` and ships with a verified live URL. Then replace the `GAME` section with the real game.
 
@@ -108,9 +131,24 @@ Dry run 01: base game done by ~06:30, twist (2-player) live 2 minutes after 30:0
 
 Read it twice, write the one-sentence requirement at the top of the file as a comment, then build the smallest version that clearly satisfies it, deploy, and only then polish. The twist must be visible on the title screen so a judge sees it without reading anything else.
 
+## Rollback
+
+`../vibers-league/bin/rollback.sh` puts the previous production deploy back live (4 s, no rebuild) and waits until the URL serves it; `rollback.sh 3` goes three back. After a rollback, new `vercel --prod` deploys don't take over the domain on their own: `rollback.sh 0` promotes the newest deploy again. Usually faster still: fix and `ship.sh` (7 s).
+
+## The room: 50 phones on mobile data
+
+- Solo, one-thumb, portrait first. Test at the `mobile` preset every ship. Canvas `text()` squeezes lines to 94% of the width, but keep the how-to lines short anyway.
+- Room features beat 1v1: a shared leaderboard, or a mechanic where everyone's play changes everyone's game (dry run 02's room graveyard). The online 1v1 pack depends on WebRTC through phone carriers' NATs with no TURN server: expect failures on mobile data, so keep it as a bonus mode, not the core.
+- Leaderboard rate limit is 40 posts per IP per minute because phones on one carrier can share an IP.
+- Wipe test rows before the buzzer (scores, any room data) so the room starts clean.
+
+## Talking points (the audience votes on you too)
+
+Say out loud: the one-sentence game and why it fits the brief; what the kit already does and that it was disclosed; each prompt's intent before sending it; what you checked and how (phone preset, bot playtest, load test); the twist requirement in one sentence and the smallest version that satisfies it; what you would do next.
+
 ## 55:00 freeze
 
-At 55:00 stop features. Final `ship.sh`, then load the printed `?v=<sha>` prod URL, play one round, check the console and the phone size. At 60:00 nothing else gets pushed.
+At 55:00 stop features. Final `ship.sh`, then load the printed `?v=<sha>` prod URL, play one round, check the console and the phone size. Paste the URL into the VIBERS League app. At 60:00 nothing else gets pushed.
 
 ## After the episode
 

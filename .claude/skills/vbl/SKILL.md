@@ -7,9 +7,12 @@ description: Run a Vibers League 60-minute solo game build (episode or dry run) 
 
 Kit repo: `C:\repo\vibers-league-workspace\vibers-league` (this skill, `bin/`, `templates/`, `RUNBOOK.md`, `dryruns/`). The game is built in `C:\repo\vibers-league-workspace\game` (dry runs: `..\dryruns\<slug>`). The game folder has its own `AGENTS.md` (copied from the template): read it; it overrides the global workflow (hackathon mode).
 
-## Rules that disqualify (vibersleague.com/rules, section 8 and 13)
+## Rules (VBL 002 prep guide, which overrides the website where they differ)
 
-- **Nothing for the competition may exist before the bell:** no repository, hosting project, **database** or deployment. Create every one of them on camera after the bell. Signing in to accounts beforehand is fine.
+- **Prepared code, art and sound are allowed** if they fit the brief; disclose them before the clock. The guide says to bring a new repo already cloned, with hosting connected and API keys in an env file. The website (section 8) says nothing may exist before the bell; follow the guide for VBL 002 and treat a pre-made database as "confirm with the organisers".
+- **At the clock start, commit and push the seed phrase immediately:** `../vibers-league/bin/bell.sh "<phrase>"` from the game folder. That commit proves the build started on the clock.
+- **The room plays on their phones over mobile data, up to 50 at once, from a QR code.** No narration reaches them: rules must be obvious on a phone. Network load is the single point of failure.
+- The audience votes on the viber (personality, thinking, explanation) and the game: narrate intent and checks.
 - Templates and libraries must be public before the date the vibers are named, and disclosed. Personal agent configuration (this skill, CLAUDE.md, saved prompts, MCP servers) is allowed, disclosed, handed over at the dress rehearsal, then frozen: what is used on the night must match.
 - No collaborators. Disclose every AI tool, account and plan tier before the clock starts.
 - At 60:00: no new prompt, no new push. It must work at a public URL for a stranger, with no login wall and no narration.
@@ -18,20 +21,22 @@ Kit repo: `C:\repo\vibers-league-workspace\vibers-league` (this skill, `bin/`, `
 
 | Clock | Do |
 |---|---|
-| 00:00 | `date` (note it). Pick the game in one sentence that fits the brief. |
-| 00:01 | `bin/new-game.sh <slug>` → repo, Vercel project, analytics, share image, verified live URL (~45 s). |
+| night before | `bin/new-game.sh <slug>` → repo, Vercel project, analytics, share image, verified live URL (25 s). |
+| 00:00 | `bin/bell.sh "<seed phrase>"` from the game folder (3 s). `date`. Pick the game in one sentence that fits the brief. |
 | 00:02–05 | Replace the `GAME` section and `THEME` with the real core mechanic. Test locally, ship. |
 | 05–30 | Depth that survives any twist: a second mechanic, juice, difficulty curve tuned by playing, one feature pack if it fits the brief. Ship every ~10 min. |
 | 30:00 | Twist card. Re-read it, write it as a comment at the top of `index.html`, build the smallest version that clearly satisfies it, put it on the title screen, ship. |
 | 30–55 | Make the twist good, then polish. |
-| 55:00 | Freeze. Final ship. Check prod: fresh load, a full round, phone size, console errors. |
+| 55:00 | Freeze. Final ship. Check prod: fresh load, a full round, phone size, console errors. Wipe test rows. Paste the URL into the VIBERS League app. Broken? `bin/rollback.sh` (4 s). |
 | 60:00 | Stop. |
 
 ## Commands
 
 ```bash
 bin/new-game.sh vbl-<name>                    # from the kit folder; creates ../game
-cd ../game && ../vibers-league/bin/ship.sh "msg"   # every change: syntax check, commit, deploy, wait for live, background push
+cd ../game && ../vibers-league/bin/bell.sh "seed phrase"   # at 00:00: seed commit, pushed and verified
+../vibers-league/bin/ship.sh "msg"                        # every change: syntax check, commit, deploy, wait for live, background push
+../vibers-league/bin/rollback.sh [n]                      # previous prod deploy back live; 0 = newest again
 ```
 
 Local test server: `preview_start` with name `game` (kit `.claude/launch.json`, `python -m http.server 5173` on `../game`).

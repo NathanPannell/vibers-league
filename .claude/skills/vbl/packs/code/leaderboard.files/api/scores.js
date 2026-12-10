@@ -3,6 +3,7 @@
 // Env: DATABASE_URL (set by bin/pack-leaderboard.sh after the bell).
 const MAX_PER_SEC = 60;          // plausibility cap: score can't exceed t * MAX_PER_SEC. Tune per game.
 const MAX_SCORE = 1e7;
+// 40 posts per IP per minute: phones on mobile data share carrier IPs (50 people in one room).
 
 async function sql(query, params = []) {
   const url = process.env.DATABASE_URL;
@@ -31,7 +32,7 @@ module.exports = async (req, res) => {
       return res.status(400).json({ error: 'invalid score' });
     const ip = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() || 'unknown';
     const recent = await sql("select count(*)::int as n from scores where ip = $1 and created_at > now() - interval '1 minute'", [ip]);
-    if (recent[0].n >= 6) return res.status(429).json({ error: 'slow down' });
+    if (recent[0].n >= 40) return res.status(429).json({ error: 'slow down' });
     await sql('insert into scores (name, score, mode, ip) values ($1, $2, $3, $4)', [name, score, mode, ip]);
     const rank = await sql('select count(*)::int + 1 as r from scores where mode = $1 and score > $2', [mode, score]);
     return res.status(200).json({ rank: rank[0].r, top: await top(mode) });
