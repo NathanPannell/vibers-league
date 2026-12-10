@@ -8,3 +8,4 @@ node_modules/
 !.claude/skills/vbl/packs/audio/renders/lofi_full.wav
 dryruns/.dealt
 dryruns/.current
+dryruns/.game

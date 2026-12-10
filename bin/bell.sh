@@ -18,5 +18,6 @@ PY
 git add -A && git commit -qm "Clock start: seed phrase \"$phrase\"" && git push -q
 sha=$(git rev-parse --short HEAD)
 remote=$(git remote get-url origin | sed 's/\.git$//')
+node "$(dirname "$0")/track.mjs" log bell $(( $(date +%s%3N) - t0 )) "$phrase" 2>/dev/null || true
 echo "SEED COMMIT $sha pushed in $(( $(date +%s%3N) - t0 )) ms: $remote/commit/$sha"
 git ls-remote origin HEAD | grep -q "$(git rev-parse HEAD)" && echo "verified on GitHub" || echo "CHECK: remote HEAD differs"
