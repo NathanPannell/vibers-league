@@ -146,7 +146,7 @@ vec3 shade(vec3 base, vec3 m, float spec, float rim){
       p += n * (wv * 0.16 + jig); vH = wv;`, 'uniform vec3 uHitP; uniform float uHitT, uHitA, uJig; varying float vH;'),
     fs: FHEAD + `uniform vec3 uCol; uniform float uFace, uAlpha; varying float vH;
       void main(){
-        vec3 v = normalize(vV), n = normalize(vN); n = bump(n, vH, 1.5);
+        vec3 v = normalize(vV), n = normalize(vN); n = bump(n, vH, 0.7);
         float ndv = clamp(dot(n, v), 0.0, 1.0), fr = pow(1.0 - ndv, 2.2);
         vec3 base = uCol * vIC, L = normalize(LIT);
         vec3 deep = mix(base, PLUM, 0.35) * 0.85, edge = mix(base, CREAM, 0.38);
@@ -184,7 +184,7 @@ vec3 shade(vec3 base, vec3 m, float spec, float rim){
         vec3 base = uCol * vIC * (0.93 + n3(q * 2.2) * 0.14);
         if (uStrata > 0.0) base *= 0.86 + 0.14 * step(0.5, fract(vP.y * uStrata + n3(q * 4.0) * 0.4));
         vec3 c = shade(base, m, 0.32, 0.45);
-        c *= 1.0 - step(0.985, h31(floor(q * 38.0))) * 0.22;              // sparse dust specks
+        c *= 1.0 - step(0.985, h31(floor(vP * 38.0) + vSeed)) * 0.22;     // sparse dust specks (fixed size, whatever uScale)
         gl_FragColor = vec4(fogit(c), 1.0);
       }` });
   // GLASS / CANDY: refraction + reflection of a cubemap with per-channel IOR, thick dark band, fresnel edge, softbox spec.
@@ -289,15 +289,16 @@ vec3 shade(vec3 base, vec3 m, float spec, float rim){
   const LOOKS = {
     clay:  { sky: ['#f6e2c6', '#e8b48f'], ground: '#c7663f', bg: '#f1dcc0', p1: '#e5384f', p2: '#efe2c4', p3: '#5f9a7e', accent: '#ffb31f', ink: '#2e1832', board: 'strata' },
     candy: { sky: ['#fbe7ee', '#c9ecdf'], ground: '#f19bb4', bg: '#f7e3ea', p1: '#ff5a3c', p2: '#fff3d6', p3: '#7cc6e8', accent: '#ffcc33', ink: '#3a1d3a', board: 'strata' },
-    ink:   { sky: ['#f4ecdc', '#efe2c8'], ground: '#ffd000', bg: '#f4ecdc', p1: '#ff48b0', p2: '#f4ecdc', p3: '#0078bf', accent: '#ffd000', ink: '#1d1a2c', board: 'plain' },
+    ink:   { sky: ['#f7f0e1', '#e9dcc3'], ground: '#e3d3b4', bg: '#f4ecdc', p1: '#ff48b0', p2: '#fbf5e8', p3: '#0078bf', accent: '#ffd000', ink: '#1d1a2c', board: 'plain' },
   };
   api.looks = Object.keys(LOOKS);
-  function look(name = 'clay', o = {}) {
+  function look(name = 'clay', o = {}) {             // callable before three.js has loaded: palette + THEME now, GL parts on load
     const L = { ...(LOOKS[name] || LOOKS.clay), ...(o.override || {}) }; api.pal = L; api.lookName = name;
+    if (o.theme !== false && typeof THEME !== 'undefined') { THEME.bg = L.ink; THEME.accent = L.accent; THEME.players = [L.p1, L.p3, L.accent, L.ground]; }
+    if (!R) return L;
     G.uFogCol.value.set(...hexv(L.sky[1])); sky.material.uniforms.uTop.value.set(...hexv(L.sky[0])); sky.material.uniforms.uBot.value.set(...hexv(L.sky[1]));
     api.env = gradientCube(L.sky[0], L.sky[1], L.ground);
     R.setClearColor(C3(L.sky[1]), 1);
-    if (o.theme !== false && typeof THEME !== 'undefined') { THEME.bg = L.ink; THEME.accent = L.accent; THEME.players = [L.p1, L.p3, L.accent, L.ground]; THEME.hintCol = L.ink; }
     return L;
   }
 
@@ -391,16 +392,25 @@ vec3 shade(vec3 base, vec3 m, float spec, float rim){
   function tagSprite(name, col) {
     const k = name + col; let s = tags.get(k);
     if (!s) { s = new T.Sprite(new T.SpriteMaterial({ map: tagTex(name, col), transparent: true, depthWrite: false, depthTest: false, sizeAttenuation: false })); s.renderOrder = 10; scene.add(s); tags.set(k, s); }
-    const hPx = Math.max(16, Math.min(24, innerHeight * 0.026)), kk = cam.isPerspectiveCamera ? 1 / cam.projectionMatrix.elements[5] : (ortho.top - ortho.bottom) / ortho.zoom / 2;
+    const hPx = Math.max(22, Math.min(32, innerHeight * 0.034)), kk = cam.isPerspectiveCamera ? 1 / cam.projectionMatrix.elements[5] : (ortho.top - ortho.bottom) / ortho.zoom / 2;
     s.scale.set(hPx * 4 / innerHeight * 2 * kk, hPx / innerHeight * 2 * kk, 1);      // constant size in px whatever the camera
     s.visible = true; tagUsed.add(k); return s;
   }
   // wire the ghosts pack (packs/code/ghosts.js) to 3D: ghostPos stores world x/z * scale; replays and live players become 3D ghosts
+  // The pack draws its own 2D name tags in pale colours; on a light world we put an ink pill behind each one (same overlap rule as the pack)
+  let pills = [];
+  function pill(str, x, y) {
+    const w = U * 7, hh = U * 2.6; if (pills.some(r => Math.abs(r[0] - x) < w && Math.abs(r[1] - y) < hh)) return; pills.push([x, y]);
+    const f = Math.max(10, U * 2); ctx.font = `800 ${f}px system-ui,-apple-system,Segoe UI,sans-serif`; const tw = Math.min(ctx.measureText(str).width, W * 0.94) + f * 0.9, th = f * 1.45;
+    ctx.fillStyle = `rgba(${hexv(api.pal.ink).map(v => v * 255 | 0).join(',')},.72)`; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x - tw / 2, y - th / 2, tw, th, th / 2) : ctx.rect(x - tw / 2, y - th / 2, tw, th); ctx.fill();
+  }
   function wireGhosts(o = {}) {
-    const sc = o.scale ?? 10, y0 = o.y ?? 0; let lx = 0, lz = 0;
+    const sc = o.scale ?? 10, y0 = o.y ?? 0, pl = o.pills !== false; let lx = 0, lz = 0;
     GAME.toScreen = (x, y) => { lx = x / sc; lz = y / sc; return toScreen(lx, y0 + 1.1, lz); };
-    GAME.drawGhost = (g, sx, sy, a) => ghost(lx, y0, lz, { key: g, alpha: Math.min(0.75, a + 0.2), col: a >= 0.5 ? api.pal.accent : api.pal.p2 });   // live (a = 0.6) vs replay (0.3)
-    GAME.drawBody = (b) => { if (!b._spl) { b._spl = 1; splats.push({ x: b.x / sc, z: b.y / sc, r: 0.7, rot: Math.random() * 6, c: tint(api.pal.ink), t: 0, life: 1e9 }); } };
+    GAME.drawGhost = (g, sx, sy, a) => { ghost(lx, y0, lz, { key: g, alpha: Math.min(0.75, a + 0.2), col: a >= 0.5 ? api.pal.accent : api.pal.p2 });   // live (a = 0.6) vs replay (0.3)
+      if (pl && api.ok) pill(g.name || '', sx, sy - U * 4.6); };
+    GAME.drawBody = (b, sx, sy) => { if (!b._spl) { b._spl = 1; splats.push({ x: b.x / sc, z: b.y / sc, r: 0.7, rot: Math.random() * 6, c: tint(api.pal.ink), t: 0, life: 1e9 }); }
+      if (pl && api.ok) pill(b.name || '', sx, sy + U * 3.2); };
   }
 
   // ---------- cameras ----------
@@ -482,7 +492,7 @@ vec3 shade(vec3 base, vec3 m, float spec, float rim){
           c *= 0.97 + 0.06 * h31(vec3(floor(gl_FragCoord.xy), 3.0));
           gl_FragColor = vec4(c, 1.0); }`, depthWrite: false, depthTest: false }));
     sky.frustumCulled = false; sky.renderOrder = -100; scene.add(sky);
-    look('clay', { theme: false });
+    look(api.lookName || 'clay', { theme: false, override: api.lookName ? api.pal : undefined });
     const shTex = radial(64, [[0, 'rgba(255,255,255,1)'], [0.45, 'rgba(255,255,255,.75)'], [1, 'rgba(255,255,255,0)']]);
     const quad = new T.PlaneGeometry(1, 1);
     SH = pool(quad, quadMat(shTex, false), 200, true); SH.renderOrder = -5;
@@ -520,13 +530,19 @@ vec3 shade(vec3 base, vec3 m, float spec, float rim){
     for (const [k, s] of tags) if (!tagUsed.has(k)) s.visible = false;
     R.info.reset();
     if (post) { R.setRenderTarget(post.rt); R.render(scene, cam); R.setRenderTarget(null); R.render(post.s, post.cam); } else R.render(scene, cam);
-    shN = 0; ghN = 0; tagUsed = new Set(); prepped = false;
+    shN = 0; ghN = 0; tagUsed = new Set(); prepped = false; pills = [];
     const ms = performance.now() - tn; msAcc += ms; frames++;
     fpsAcc += dt; fpsN++;
     if (frames >= 30) { Object.assign(api.stats, { ms: +(msAcc / frames).toFixed(2), calls: R.info.render.calls, tris: R.info.render.triangles, dpr: R.getPixelRatio(), fps: +(fpsN / fpsAcc).toFixed(1) });
-      // auto quality: if the phone can't hold ~45 fps during play, drop to DPR 1 once
-      if (api.autoDpr !== false && api.stats.fps < 45 && dprCap > 1 && (typeof state === 'undefined' || state === 'play')) { if (++slow >= 3) { dprCap = 1; onResize(); } } else slow = 0;
+      // auto quality: if the phone can't hold ~45 fps during play for ~1.5 s, drop to DPR 1, then drop the post pass
+      if (api.autoDpr !== false && api.stats.fps < 45 && (dprCap > 1 || post) && (typeof state === 'undefined' || state === 'play')) {
+        if (++slow >= 3) { slow = 0; if (dprCap > 1) { dprCap = 1; onResize(); } else { setPost(null); api.stats.postOff = true; } } } else slow = 0;
       frames = 0; msAcc = 0; fpsAcc = 0; fpsN = 0; }
+  }
+  function bench(n = 60) {                              // ms per frame including GPU: each frame is forced to finish with a 1-pixel readback
+    const gl = R.getContext(), px = new Uint8Array(4), t1 = performance.now();
+    for (let i = 0; i < n; i++) { if (post) { R.setRenderTarget(post.rt); R.render(scene, cam); R.setRenderTarget(null); R.render(post.s, post.cam); } else R.render(scene, cam); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); }
+    return +((performance.now() - t1) / n).toFixed(2);
   }
   function kick() { if (!queued) { queued = true; queueMicrotask(frame); } }
   if (typeof on === 'function') {
@@ -540,6 +556,14 @@ vec3 shade(vec3 base, vec3 m, float spec, float rim){
       g.drawImage(c3, 0, 0, c.width, c.height); g.drawImage(snap, 0, 0); snap = c;
     });
   }
+  // soft ink bands so the template's white HUD text reads over a light world: top always, bottom while the start hint shows
+  function hud(h) {
+    if (!api.ok) return; const ink = hexv(api.pal.ink || '#2e1832').map(v => v * 255 | 0).join(','), hh = h || Math.max(typeof players !== 'undefined' && players.length > 1 && W < 600 ? 110 : 76, U * 15);
+    let g = ctx.createLinearGradient(0, 0, 0, hh); g.addColorStop(0, `rgba(${ink},.78)`); g.addColorStop(0.6, `rgba(${ink},.45)`); g.addColorStop(1, `rgba(${ink},0)`);
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, hh);
+    if (typeof t === 'number' && t < 5 && state === 'play') { const y = H - Math.max(110, U * 16); g = ctx.createLinearGradient(0, y, 0, H);
+      g.addColorStop(0, `rgba(${ink},0)`); g.addColorStop(0.5, `rgba(${ink},${0.6 * Math.min(1, 5 - t)})`); g.addColorStop(1, `rgba(${ink},${0.6 * Math.min(1, 5 - t)})`); ctx.fillStyle = g; ctx.fillRect(0, y, W, H - y); }
+  }
   // the template fills THEME.bg every frame; once 3D is up, clear the 2D canvas so the world shows through
   function clear2d() { if (!api.ok) return; ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, cv.width, cv.height); ctx.restore(); }
   if (typeof GAME === 'object' && !GAME.backdrop) GAME.backdrop = clear2d;
@@ -549,11 +573,14 @@ vec3 shade(vec3 base, vec3 m, float spec, float rim){
 
   return Object.assign(api, {
     go(f) { if (api.ok) f(api); else waiters.push(f); },
-    mat: MAT, geo: GEO, look, body, jump, land, hit, poke, face, splat, shatter, shadow, ghost, wireGhosts, toScreen, clear2d, captureEnv,
-    post: setPost, matcap, now,
+    mat: MAT, geo: GEO, look, body, jump, land, hit, poke, face, splat, shatter, shadow, ghost, wireGhosts, toScreen, clear2d, captureEnv, hud,
+    post: setPost, matcap, now, bench,
+    warm() { if (R) R.compile(scene, cam); },        // compile every material now (call at the end of the world build) so the first splat doesn't hitch
     add(o) { scene.add(o); return o; }, remove(o) { scene.remove(o); bodies.delete(o); },
     mesh(geo, mat, x = 0, y = 0, z = 0) { const m = new T.Mesh(geo, mat); m.position.set(x, y, z); scene.add(m); return m; },
-    inked(mesh, o = {}) { const h = new T.Mesh(mesh.geometry, MAT.ink(o)); h.renderOrder = -1; mesh.add(h); return mesh; },
+    inked(mesh, o = {}) {                             // ink outline (inverted hull) on any mesh; instanced meshes share the instance matrices
+      let h; if (mesh.isInstancedMesh) { h = new T.InstancedMesh(mesh.geometry, MAT.ink(o), mesh.count); h.instanceMatrix = mesh.instanceMatrix; h.frustumCulled = false; }
+      else h = new T.Mesh(mesh.geometry, MAT.ink(o)); h.renderOrder = -1; mesh.add(h); return mesh; },
     instanced(geo, mat, list, o = {}) {               // static props: list of {x,y,z,s,sx,sy,sz,ry,col}; ONE draw call
       const im = new T.InstancedMesh(geo, mat, list.length); im.instanceColor = new T.InstancedBufferAttribute(new Float32Array(list.length * 3).fill(1), 3);
       list.forEach((p, i) => setI(im, i, p.x || 0, p.y || 0, p.z || 0, p.sx ?? p.s ?? 1, p.sy ?? p.s ?? 1, p.sz ?? p.s ?? 1, p.rx || 0, p.ry || 0, p.rz || 0, p.col ? hexv(p.col) : [1, 1, 1]));

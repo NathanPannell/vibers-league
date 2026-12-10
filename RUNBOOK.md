@@ -153,3 +153,13 @@ At 55:00 stop features. Final `ship.sh`, then load the printed `?v=<sha>` prod U
 ## After the episode
 
 Nothing to do for dry runs except delete: `gh repo delete NathanPannell/$G --yes` and `vercel project rm $G` (both irreversible, so only for practice repos).
+
+## Pilot-mode dry run (you drive)
+
+1. Open a new Claude Code session in this folder.
+2. `bash bin/brief.sh`: deals an unseen practice brief (no twist) and prints the clock.
+3. Paste the brief and say "dry run, I'm piloting". From then on, you make the calls.
+4. At 30:00: `bash bin/twist.sh`, then paste it.
+5. At 60:00: stop, and ask Claude to write `dryruns/NN.md`.
+
+Reference for multiplayer, art and audio: `examples/flipside/` and `dryruns/02b-multiplayer.md`.

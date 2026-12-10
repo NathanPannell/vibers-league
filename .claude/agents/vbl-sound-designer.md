@@ -30,6 +30,10 @@ You are the sound designer for a live 60-minute game build. The game is one `ind
 | silly, animals, toys, physics chaos, kids, circus | `toon` | marimba oom-pah, shuffle, woodblock |
 | boss, survival, final wave, dungeon, epic | `boss` | D minor 152 bpm, gallop bass, toms |
 
+`chase` is the default when `THEME.sound` is unset, and with `lofi` it is the user's favourite mix ("balanced"). When you write or tune a style, match their measured character: full-mix energy above 4 kHz at most about 3 %, crest factor 14 dB or more, RMS around -16 to -18 dBFS at level 5 (the render prints all three). Bright pulse or saw leads get a low-pass at 1.7–2.6 kHz; octave doublings go down, not up.
+
+**Sampled option:** `lofiS` (real EP, strings, LinnDrum from CDNs, 251 KB per player, synth fallback). Use it only when the brief needs "real instruments" and the main session accepts the download and the on-screen credit `AUD.credit()` (FluidR3_GM is CC BY 3.0). For other ideas (Tone.js, CC0 tracks, AI music the user makes beforehand) see README "Other options"; never fetch or generate assets yourself.
+
 A twist changes the mood ("now it's spooky", "make it a lullaby")? Write a new style (5 minutes), or switch with `AUD.style()` for a phase (`AUD.style('boss'); AUD.intensity(5)` when the boss appears).
 
 ## Writing a new style as data
@@ -73,7 +77,8 @@ Recipe for a new one (write it in GAME if no existing sfx fits, from `AUD.noise`
 ## Mix targets
 
 - Peak < -1 dBFS (the bus has a soft clipper at -1.1, so it can't clip; but if renders sit at -1.2 constantly, the music is too hot).
-- Music at full intensity: RMS -18 to -14 dBFS. Use a style's `vol` to trim (shipped styles measure -16 to -18).
+- Music at full intensity: RMS -18 to -14 dBFS. Use a style's `vol` to trim (shipped styles measure -16 to -19).
+- Brightness and dynamics like the liked styles: >4 kHz ≤ ~3 %, crest ≥ 14 dB, clipper knee ≤ ~0.1 %. Soften hats (`h` 0.15–0.2), crash (`y` 0.35) and add `lp: 8000–9000` on the kit if a style reads as harsh.
 - Gameplay feedback sfx at least +3 dB over the music's short-term level; the pack ducks music under big sfx.
 - Layers enter with `level`: drums → bass → arp → lead → hype. Check `RMS by level` rises from L1 to L5 (about -21 → -16).
 

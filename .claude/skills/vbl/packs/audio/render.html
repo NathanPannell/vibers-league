@@ -133,6 +133,24 @@ async function renderMix(style){             // music at L4 with sfx sprinkled o
   return await ac.startRendering();
 }
 
+// Composed long song: game-like level ramp (one level per 15 s, like the template), section map, repetition, per-section loudness.
+const RAMP = t => Math.min(5, 1 + Math.floor(t / 15));
+async function renderLong(base, seed, secs){
+  const T0 = performance.now(), E = makeEnv(SRC), probe = new OfflineAudioContext(2, SR, SR); E.setAC(probe);
+  const d = E.AUD.compose({ base, seed }), composeMs = performance.now() - T0, an = E.AUD.analyze(d.name, { level: RAMP }), full = E.AUD.analyze(d.name, { level: 5 });
+  secs = secs || Math.ceil(an.loopAt + 10);
+  const ac = new OfflineAudioContext(2, SR * secs, SR); E.setAC(ac); E.AUD.style(d.name); await E.AUD.ready();
+  E.AUD.render({ seconds: secs, level: RAMP, style: d.name });
+  const buf = await ac.startRendering(), renderMs = performance.now() - T0 - composeMs;
+  const s = stats(buf), st = shortTerm(buf, 0.4), map = an.map.filter(m => m.t < secs);
+  map.forEach((m, i) => { const end = Math.min(secs, (map[i + 1] || { t: secs }).t); m.rms = +stats(buf, m.t + 0.05, end).rms.toFixed(1); });
+  return { buf, r: { name: d.name, title: d.title, composed: d.composed, secs, loopAt: an.loopAt, bars: full.bars, distinct: full.distinct, repeats8: full.repeats8, repeats8ramp: an.repeats8,
+    peak: s.peak, rms: s.rms, crest: s.peak - s.rms, st400max: st.max, hf4: await hfShare(buf, 4000), hf8: await hfShare(buf, 8000), knee: kneePct(buf), composeMs, renderMs, map } };
+}
+async function small(buf, rate = 24000){       // long renders are saved mono 24 kHz (16-bit) to keep them small enough for git
+  const n = Math.ceil(buf.duration * rate), ac = new OfflineAudioContext(1, n, rate), src = ac.createBufferSource(); src.buffer = buf; src.connect(ac.destination); src.start();
+  return await ac.startRendering();
+}
 async function save(name, buf, auto){
   const blob = wav(buf);
   if(auto) await fetch('/save?name=' + encodeURIComponent(name), { method: 'POST', body: blob });
@@ -147,6 +165,14 @@ async function loadSrc(){                     // pack + optional extra style fil
 }
 async function renderAll(auto){
   SRC = await loadSrc();
+  if(Q.get('compose')){                         // --compose boss:42,lofiS:7 [--secs 60] [--out long]
+    const res = { long: [] };
+    for(const it of Q.get('compose').split(',')){ const [base, seed] = it.split(':');
+      const { buf, r } = await renderLong(base, seed || 1, +Q.get('secs') || 0), fn = (Q.get('out') ? Q.get('out') + '_' + base : 'compose_' + r.name) + '.wav';
+      await save(fn, await small(buf), auto); r.file = fn; res.long.push(r); log(JSON.stringify(r)); }
+    if(auto){ await fetch('/results', { method: 'POST', body: JSON.stringify(res) }); await fetch('/done'); }
+    return res;
+  }
   const only = Q.get('only') ? Q.get('only').split(',') : null;
   const styles = makeEnv(SRC).AUD.styles().map(s => s.name).filter(n => !only || only.includes(n)), res = { music: [], sfx: [], mix: [] };
   for(const st of styles){

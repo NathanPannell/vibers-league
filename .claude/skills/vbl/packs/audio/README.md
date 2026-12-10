@@ -1,6 +1,6 @@
 # Audio pack: music that sounds like game music, sfx with weight
 
-`packs/code/audio.js` upgrades the template's `sfx` and `music` **in place**: every existing call (`sfx.point()`, `sfx.boom()`, `music.start()`, `tone()`) keeps working and now goes through a mixed bus, and the music becomes a real song engine with 5 styles. Pure Web Audio, no library, no files: 49 KB of source, about 15 KB gzipped.
+`packs/code/audio.js` upgrades the template's `sfx` and `music` **in place**: every existing call (`sfx.point()`, `sfx.boom()`, `music.start()`, `tone()`) keeps working and now goes through a mixed bus, and the music becomes a real song engine with 5 synth styles plus an opt-in sampled one. Pure Web Audio, no library, no files needed: 54 KB of source, about 17 KB gzipped.
 
 Add it from the game folder:
 
@@ -11,7 +11,7 @@ Add it from the game folder:
 Then pick a style in `THEME` (read when music starts) or in code:
 
 ```js
-const THEME = { ..., music: true, sound: 'lofi' };   // chip | lofi | chase | toon | boss
+const THEME = { ..., music: true, sound: 'lofi' };   // chase (default) | lofi | chip | toon | boss | lofiS (sampled, CDN)
 AUD.style('boss');                                    // any time; switches at the next bar
 ```
 
@@ -56,6 +56,7 @@ Tempo rises a little with level (`accel`, max +15 %). Level up plays a stinger (
 | `AUD.blip(f0, f1, dur, vol, type, rev)` | primitive: oscillator with an exponential pitch slide and decay (`f1 = 0`: no slide) |
 | `AUD.noise(dur, filterType, freq, vol, toFreq, rev)` | primitive: filtered noise burst, optional filter sweep to `toFreq` |
 | `AUD.duck(amount, hold)` | duck the music under your own big sound |
+| `AUD.ready()`, `AUD.sampleStats()`, `AUD.credit()` | sampled styles: promise when decoded / per-instrument files, KB, fetch and decode ms / the credit line to show |
 | `AUD.loud()` | iOS 17+: `navigator.audioSession.type = 'playback'` so sound plays even with the silent switch on. Opt-in, call it from a tap. |
 | `AUD.load(name, url)`, `AUD.play(name, {vol, rate, jitter, loop})` | CC0 files next to `index.html`: fetched and decoded once audio exists (after the first tap) |
 | `AUD.useFile(name)` | a decoded loop replaces the synth music (still respects mute/pause/state) |
@@ -104,40 +105,78 @@ Pads are voice-led automatically: each chord takes the inversion inside `range` 
 | `lofi` | cozy, puzzle, cooking, garden, calm | F major, 80 bpm, swung | A B A C | FM electric piano 9th chords, kalimba, tape wobble, vinyl crackle, boom-bap |
 | `chase` | runner, escape, stealth, sci-fi, night city | A minor, 132 bpm | A A2 B C B | four-on-the-floor, rolling 16th saw bass, i–VI–VII–V(major), dotted-8th delay lead |
 | `toon` | silly, animals, physics toys, kids | F major, 116 bpm, shuffle | A B A C | marimba melody, oom-pah bass on 1 and 3 with marimba chords on 2 and 4, woodblock |
-| `boss` | boss fight, survival, final level, epic | D minor, 152 bpm | A B C B | galloping bass, string ostinato, tom fills, heroic lead doubled at L5 |
+| `boss` | boss fight, survival, final level, epic | D minor, 152 bpm | A B C B | galloping bass, string ostinato, tom fills, heroic lead doubled an octave down at L5 |
+| `lofiS` | as lofi, when "real instruments" matter and the venue has data | as lofi | as lofi | sampled electric piano + string pad (FluidR3_GM) and a LinnDrum LM-2 kit from CDNs; synth fallback (see "Sampled instruments") |
+
+`chase` is the default when `THEME.sound` is unset. In round 2 the user liked `chase` and `lofi` best ("balanced"); `chip`, `toon` and `boss` were "loud and aggressive" and were rebalanced (below).
 
 Renders (written by `node render.mjs`, 44.1 kHz 16-bit WAV in `renders/`):
 
 - `<style>_build.wav`: 24 s. Level rises 1→5 one step every 3.6 s (stinger before each), game over at 20 s (boom + lose cadence). Listen for the layers entering.
 - `<style>_full.wav`: 20 s at level 5 starting from the form's 2nd section (hear the B material).
 - `sfx_<name>.wav`: each sfx alone (in chip's key); `mix_chip.wav`, `mix_lofi.wav`: music at level 4 with 13 sfx on top, then game over.
+- `lofi_synth_vs_sampled.wav`: 20 s of synth `lofi`, 1 s gap, then 20 s of sampled `lofiS` (same section, level 4).
+- Only `chase_full.wav`, `lofi_full.wav`, `mix_chip.wav` and `levels.json` are kept in git (`.gitignore`); re-render for the rest.
 
-## Measured levels (final render, 2026-12-09)
+## Measured levels (round 2 render, 2026-12-09)
 
-Targets: peak < -1 dBFS everywhere; music at full intensity RMS -18 to -14 dBFS; gameplay sfx at least 3 dB above the music's median short-term (100 ms) RMS.
+Targets: peak < -1 dBFS everywhere; music at full intensity RMS -18 to -14 dBFS; gameplay sfx at least 3 dB above the music's median short-term (100 ms) RMS. Spectral and dynamics columns are measured on `_full` (level 5): crest = peak − RMS (higher = more dynamic); ">4 kHz" = share of energy above 4 kHz after a 4th-order high-pass (brightness/harshness); "knee" = share of samples in the soft clipper (> -4.4 dBFS, i.e. clipper drive).
 
-| Style | RMS by level L1 / L2 / L3 / L4 / L5 (dBFS) | `_build` peak | `_full` (L5) peak / RMS | CPU at L5 |
-|---|---|---|---|---|
-| chip | -21.1 / -17.6 / -17.9 / -17.3 / -16.4 | -1.9 | -2.1 / -17.1 | 67 sources/s, 25 voices max |
-| lofi | -22.3 / -18.1 / -17.8 / -17.2 / -16.7 | -1.8 | -2.8 / -16.5 | 24 sources/s, 38 voices max |
-| chase | -19.1 / -17.3 / -17.6 / -16.5 / -15.9 | -2.0 | -1.8 / -16.0 | 60 sources/s, 49 voices max |
-| toon | -23.3 / -20.4 / -20.5 / -18.1 / -17.6 | -1.6 | -1.5 / -18.0 | 30 sources/s, 24 voices max |
-| boss | -19.8 / -17.0 / -16.9 / -15.5 / -14.6 | -2.3 | -2.7 / -16.0 | 75 sources/s, 53 voices max |
+| Style | RMS by level L1 / L2 / L3 / L4 / L5 (dBFS) | `_full` peak / RMS | crest | >2 kHz | >4 kHz | >8 kHz | knee | CPU at L5 |
+|---|---|---|---|---|---|---|---|---|
+| chase (liked) | -19.3 / -17.3 / -17.6 / -16.5 / -15.8 | -1.7 / -16.1 | 14.3 dB | 7.2 % | 3.1 % | 1.99 % | 0.110 % | 60 sources/s, 49 voices |
+| lofi (liked) | -22.6 / -18.0 / -17.8 / -17.3 / -16.4 | -2.6 / -16.5 | 13.8 dB | 0.6 % | 0.5 % | 0.07 % | 0.043 % | 24 sources/s, 38 voices |
+| chip | -21.5 / -17.9 / -18.1 / -17.6 / -16.7 | -2.5 / -17.5 | 14.9 dB | 4.1 % | 2.1 % | 0.88 % | 0.055 % | 67 sources/s, 25 voices |
+| toon | -25.0 / -21.2 / -21.3 / -18.6 / -18.5 | -2.0 / -18.8 | 16.8 dB | 1.0 % | 0.8 % | 0.30 % | 0.247 % | 30 sources/s, 24 voices |
+| boss | -22.0 / -18.7 / -18.2 / -17.2 / -16.5 | -4.1 / -18.0 | 13.9 dB | 1.1 % | 0.7 % | 0.33 % | 0.001 % | 75 sources/s, 53 voices |
+| lofiS | -24.7 / -17.9 / -17.9 / -17.4 / -17.0 | -2.4 / -17.1 | 14.7 dB | 2.4 % | 1.8 % | 0.14 % | 0.031 % | 21 sources/s, 37 voices |
+
+Before the round-2 rebalance (same metrics): chip RMS -17.1, crest 15.1 dB, >4 kHz 4.6 %, >8 kHz 2.84 %; toon -18.0, 16.5 dB, 3.0 %, 2.22 %, knee 0.43 %; boss -16.0 (L5 -14.6, loudest), 13.4 dB (most compressed), 1.4 %, 0.92 %.
+
+What changed: **chip**: pulse waves low-passed (lead 5.2 → 2.6 kHz, second lead oscillator pulse → triangle, arp 12.5 % pulse at 5.2 kHz → 25 % pulse at 2.4 kHz and -3 dB, pad 4.2 → 2.2 kHz, bass 1.6 → 1.1 kHz), hats -4 dB with a lower filter, crash at 0.35, a 9 kHz low-pass on the kit, L5 lead doubling an octave *down* instead of up. **toon**: marimba FM index 2.6 → 1.6 (lead) and 2 → 1.3 (chords) with a 6 ms attack (less click), shaker -5 dB, hats -4 dB, woodblock -3 dB, kick -1.6 dB, kit low-passed at 8 kHz, overall -0.8 dB, octave doubling down. **boss**: saws darker (pad 2 → 1.3 kHz, ostinato 2.4 → 1.5 kHz, lead 2.6 → 1.7 kHz with saw + triangle instead of two saws), hats -4 dB, crash 0.35, overall -2.5 dB (RMS at L5 now -16.5 instead of -14.6), octave doubling down. Chase and lofi are unchanged.
 
 The game-over tail (boom + cadence) peaks at -1.2 to -1.5 dBFS: the boom is meant to touch the soft clipper.
 
 | SFX | peak | 100 ms max | vs music | | SFX | peak | 100 ms max | vs music |
 |---|---|---|---|---|---|---|---|---|
-| point | -2.8 | -11.9 | +6.8 | | press | -3.6 | -20.3 | -1.6 (tick) |
-| coin | -5.0 | -13.7 | +5.0 | | click | -3.1 | -23.4 | -4.7 (tick) |
-| combo | -2.4 | -13.9 | +4.8 | | pop | -1.8 | -16.5 | +2.2 |
-| hurt | -1.6 | -11.7 | +7.0 | | jump | -4.5 | -16.0 | +2.7 |
-| boom | -1.5 | -10.7 | +8.0 | | land | -3.9 | -15.1 | +3.6 |
-| start | -3.2 | -12.0 | +6.7 | | shoot | -2.5 | -19.5 | -0.8 |
-| level | -2.5 | -13.1 | +5.6 | | whoosh | -3.6 | -15.7 | +3.0 |
-| power | -1.7 | -12.6 | +6.1 | | win / lose | -1.8 / -2.0 | -12.2 / -11.8 | +6.5 / +6.9 |
+| point | -2.8 | -11.7 | +6.9 | | press | -4.7 | -20.2 | -1.6 (tick) |
+| coin | -5.0 | -13.7 | +4.9 | | click | -4.6 | -23.3 | -4.7 (tick) |
+| combo | -2.4 | -14.1 | +4.5 | | pop | -2.0 | -16.5 | +2.1 |
+| hurt | -1.6 | -11.6 | +7.0 | | jump | -4.5 | -16.0 | +2.6 |
+| boom | -1.4 | -10.6 | +8.0 | | land | -2.9 | -15.1 | +3.5 |
+| start | -3.2 | -12.0 | +6.6 | | shoot | -2.2 | -19.5 | -0.9 |
+| level | -2.5 | -13.1 | +5.5 | | whoosh | -2.5 | -17.3 | +1.3 |
+| power | -1.6 | -12.5 | +6.1 | | win / lose | -1.9 / -2.2 | -12.1 / -11.6 | +6.5 / +7.0 |
 
-Numbers move by about ±0.3 dB (±1 dB for whoosh) between runs, because noise, jitter and humanisation are random. Press, click and shoot are deliberately light (they fire on every tap); they read as transients over the music. The full numbers are in `renders/levels.json`.
+SFX were measured against `chase` at level 4 (the default). Numbers move by about ±0.3 dB (±1 dB for whoosh) between runs, because noise, jitter and humanisation are random. Press, click and shoot are deliberately light (they fire on every tap); they read as transients over the music. The full numbers are in `renders/levels.json`.
+
+## Sampled instruments (opt-in: `lofiS`)
+
+`THEME.sound = 'lofiS'` (or `AUD.style('lofiS')`) swaps lofi's FM piano for a sampled **electric piano** and adds a sampled **string pad**, both from FluidR3_GM, and a sampled **LinnDrum LM-2** kit. No library: plain `fetch` + `decodeAudioData`, only a few notes per instrument (C and F# every octave, pitch-shifted by at most 3 semitones), so the download stays small.
+
+- **Loading:** if `THEME.sound` names a sampled style, the files start downloading at page load (title screen, no AudioContext needed) and are decoded right after the first tap. Until a note's sample is decoded, or if the CDN fails, that note plays on the synth voice it replaces (`fb`), so the music never waits and never goes silent. Tested: with both CDNs pointed at a dead host the game played the synth fallback with no errors.
+- **Download size (measured):** electric piano 4 files, 77 KB; strings 4 files, 100 KB; LM-2 drums 11 files (m4a), 74 KB. **Total 251 KB per player**, ≈12.5 MB for 50 phones on the venue network. Gzip doesn't help (already compressed). Both CDNs send `Access-Control-Allow-Origin: *`; gleitz.github.io sends `Cache-Control: max-age=600`.
+- **Time to first sampled note:** cold load (new browser profile, desktop broadband): all 19 files fetched in 32 ms and decoded in 48 ms. On 4G at 5–10 Mbit/s, 251 KB is roughly 0.2–0.4 s plus latency (an estimate, not measured on a phone). Because downloading starts on the title screen, the first notes are usually sampled already; otherwise the first bar or two use the synth.
+- **Comparison (`renders/lofi_synth_vs_sampled.wav`, level 4):** synth peak -3.3 / RMS -17.2 dBFS, >4 kHz 0.3 %; sampled peak -2.7 / RMS -17.8 dBFS, >4 kHz 0.6 % (real hats and cymbals). GM samples peak near -22 dBFS, hence `gain: 16` (EP) and `gain: 7` (strings) in the data.
+- **Licences:** FluidR3_GM is by Frank Wen and MIT-licensed upstream; the per-note MP3 rendering by Benjamin Gleitzman (github.com/gleitz/midi-js-soundfonts) states "Released under Creative Commons Attribution 3.0 license". Treat it as **CC BY 3.0** and show the credit: `AUD.credit()` returns *"Samples: FluidR3_GM (Frank Wen) via midi-js-soundfonts by Benjamin Gleitzman, CC BY 3.0; LinnDrum LM-2 via smpldsnds/drum-machines"* (put it on the title screen). The LM-2 kit comes from github.com/smpldsnds/drum-machines, whose README says only "A collection of public domain samples of different drum machines"; no licence file or original source is given (**unverified provenance**). If that matters for the event, delete `samples` from `lofiS`'s `kit` (the synth kit then plays) and the download drops to 177 KB. Do not use MusyngKite or FatBoy (CC BY-SA 3.0) or smplr's other kits (no licence stated).
+- **Writing your own:** an instrument `{ type: 'sf', gm: '<GM name from gleitz names.json>', notes: ['C3', 'Gb3', ...], gain, a, d, s, r, cut, vol, fb: <synth instrument> }`; a kit `samples: { name, base, fmt: 'm4a', map: { k, s, c, h, o, y, t1, t2, t3, p, w } }`. Use flats in note names (gleitz uses `Db`, `Gb`, `Bb`). `AUD.ready()` resolves when the current style's samples are decoded; `AUD.sampleStats()` gives files, bytes, fetch and decode times.
+
+## Other options (honest comparison)
+
+The organiser's rule: "Use only assets you made or have the rights to use". Prepared assets also need disclosing before the clock. Prices and terms were checked on 2026-12-09 and change often; *(3rd-party)* marks figures I could only find on third-party sites, so check them on the vendor's own page.
+
+| Option | What it gives | Rights for a public event | Disclose / credit | Cost |
+|---|---|---|---|---|
+| **This pack (synth)** | data-driven songs, zero download | our own code | "prepared audio engine" | free |
+| **Tone.js** (github.com/Tonejs/Tone.js) | mature synths, transport, effects, sampler | MIT licence | library credit not required by MIT beyond keeping the notice in the code | free; ~75 KB gzipped from a CDN. Same sound as this pack unless you also load samples, so little gain for 60 minutes |
+| **Strudel** (codeberg.org/uzu/strudel) | live-coding patterns, great grooves | **GNU AGPL-3.0**: code "can only be shared within free/open source projects under the same license"; default sample banks have their own licences (dough-samples repo) | the whole game would have to be AGPL; credit samples | free; heavy samples. Avoid for the event |
+| **Soundfonts** (this pack's `lofiS`, or smplr, MIT) | real piano, strings, drums | FluidR3_GM via gleitz: CC BY 3.0 (credit); MusyngKite/FatBoy: CC BY-SA 3.0; smplr's other sample sets state no licence | credit line on screen | free; ~20–25 KB per note sample over the venue's data |
+| **Pre-made CC0 tracks** (Kenney Music Jingles; OpenGameArt filtered to CC0) | finished human-made music and jingles | CC0: any use | say "CC0 music from Kenney/OpenGameArt" in the disclosure | free; 200–600 KB per loop; not written for your game |
+| **Suno** (AI songs, you generate before the show) | full produced tracks with vocals | Suno's help centre: Pro/Premier songs: "you are considered the owner of the song" and keep commercial rights after cancelling; free (Basic) songs: "we retain ownership", non-commercial use only. Terms revised 10 Aug 2026 (effective 3 Sep 2026); paid downloads are capped per month *(3rd-party: Pro 20, Premier 60)* | disclose "AI-generated music (Suno)"; a sponsored public event is safest treated as commercial, so use a paid plan | *(3rd-party)* Pro $10/mo, Premier $30/mo |
+| **Udio** | AI songs | **Unclear**: after the 2025 Universal settlement, downloads were switched off and current terms are reported to restrict use to personal/non-commercial *(3rd-party, conflicting)* | — | *(3rd-party)* $10–30/mo. Avoid for the event until the terms are checked |
+| **ElevenLabs** (SFX and Eleven Music) | AI sound effects / music from a prompt | ElevenLabs help centre: "The free plan does not include a commercial license and cannot be used for any commercial purpose"; free-plan publications must include "elevenlabs.io" or "11.ai" in the title. "All paid plans include a commercial license, provided you're not using Beta Services" | disclose "AI-generated SFX (ElevenLabs)"; free plan needs the attribution and is non-commercial | Starter: official page shows $1 first month then $6/mo *(price varies by page/billing)* |
+
+Rule of thumb for the event: synth (this pack) or CC0 first; FluidR3 samples with the on-screen credit if "real instruments" matter; AI tracks only from a paid plan, made by the user, disclosed, and kept with the plan receipt and generation date. Everything here is a reading of public terms, not legal advice.
 
 ## Render and audition
 

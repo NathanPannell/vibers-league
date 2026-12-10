@@ -6,3 +6,5 @@ node_modules/
 .claude/skills/vbl/packs/audio/renders/*.wav
 !.claude/skills/vbl/packs/audio/renders/chase_full.wav
 !.claude/skills/vbl/packs/audio/renders/lofi_full.wav
+dryruns/.dealt
+dryruns/.current

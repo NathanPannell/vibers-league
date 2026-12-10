@@ -42,7 +42,7 @@ function pill(s, x, y, size, bg = 'rgba(46,24,50,.86)', fg = '#f6e7cf'){
   ctx.fillStyle = bg; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x - w / 2, y - h / 2, w, h, h / 2) : ctx.rect(x - w / 2, y - h / 2, w, h); ctx.fill(); text(s, x, y + 1, size, fg, 800);
 }
 let scn = null, jsMs = 0, jsN = 0;
-window.__perf = () => ({ ...W3.stats, gameJs: +(jsMs / Math.max(1, jsN)).toFixed(3), view: VIEW, look: LOOK, w: innerWidth, h: innerHeight });
+window.__perf = () => ({ bench: W3.ok ? W3.bench(90) : 0, ...W3.stats, gameJs: +(jsMs / Math.max(1, jsN)).toFixed(3), view: VIEW, look: LOOK, w: innerWidth, h: innerHeight });
 
 // ---------------- shelves: one plinth per item, labels in 2D via W3.toScreen ----------------
 function shelf(items){
@@ -105,24 +105,25 @@ VIEWS.scene = () => {
     if (r > 2 && r % 3 === 1) gems.push({ r, l: path[r], m: null, got: false });
     if (roll) rocks.push({ r, speed: (rnd() < 0.5 ? -1 : 1) * (2.2 + rnd()), off: rnd() * 10 });
   }
-  W3.instanced(W3.geo.rbox(1.18, 0.4, 1.2, 0.14, 4), W3.mat.clay('#ffffff', { boil: 0.012, lump: 0.04 }), tiles);
-  const board = W3.mesh(W3.geo.rbox(9.4, 1.4, ROWS * DZ + 6, 0.5, 6), W3.mat.clay(P.ground, { boil: 0, strata: 7, scale: 3, prints: 0.6 }), 0, -1.12, -ROWS * DZ / 2 + 2);
+  const INK = LOOK === 'ink', M = INK ? (c, o) => W3.mat.toon(c, { hatch: 0.6 }) : W3.mat.clay, IK = INK ? { ink: { width: 2 } } : {};
+  W3.instanced(W3.geo.rbox(1.18, 0.4, 1.2, 0.14, 4), M('#ffffff', { boil: 0.012, lump: 0.04 }), tiles, IK);
+  const board = W3.mesh(W3.geo.rbox(9.4, 1.4, ROWS * DZ + 6, 0.5, 6), (INK ? W3.mat.toon : W3.mat.clay)(P.ground, { boil: 0, strata: 7, scale: 3, prints: 0.6 }), 0, -1.12, -ROWS * DZ / 2 + 2);
   // side dressing: clay lollipop trees + pebbles (instanced: 3 draw calls total)
   const crowns = [], trunks = [], pebbles = [];
   for (let r = 0; r < ROWS; r += 1) for (const side of [-1, 1]) { if (rnd() < 0.45) continue; const x = side * (4.0 + rnd() * 0.5), z = -r * DZ + rnd() * 0.6, h = 0.5 + rnd() * 0.5;
     trunks.push({ x, y: h / 2 - 0.4, z, sx: 1, sy: h, sz: 1, col: W3.shadeMix(P.ink, P.ground, 0.45) }); crowns.push({ x, y: h - 0.1 + 0.25, z, s: 0.85 + rnd() * 0.5, col: rnd() < 0.5 ? P.p3 : W3.shadeMix(P.p3, P.p2, 0.3) }); }
   for (let i = 0; i < 70; i++) pebbles.push({ x: (rnd() - 0.5) * 8.6, y: -0.4, z: -rnd() * ROWS * DZ, s: 0.5 + rnd() * 0.8, sy: 0.5, col: rnd() < 0.5 ? P.p2 : W3.shadeMix(P.ground, P.ink, 0.25) });
-  W3.instanced(new THREE_.CylinderGeometry(0.09, 0.13, 1, 6), W3.mat.clay('#ffffff', { boil: 0 }), trunks);
-  W3.instanced(W3.geo.blob(0.42, 2), W3.mat.clay('#ffffff', { boil: 0.02, lump: 0.12 }), crowns);
-  W3.instanced(W3.geo.blob(0.16, 1), W3.mat.clay('#ffffff', { boil: 0 }), pebbles);
+  W3.instanced(new THREE_.CylinderGeometry(0.09, 0.13, 1, 6), M('#ffffff', { boil: 0 }), trunks, IK);
+  W3.instanced(W3.geo.blob(0.42, 2), M('#ffffff', { boil: 0.02, lump: 0.12 }), crowns, IK);
+  W3.instanced(W3.geo.blob(0.16, 1), M('#ffffff', { boil: 0 }), pebbles);
   for (const g of gems) { g.m = W3.mesh(W3.geo.gem(0.42), W3.mat.glass(P.accent, { flat: true }), LANES[g.l] * DX, 0.75, -g.r * DZ); }
-  for (const k of rocks) { k.m = W3.body(W3.mat.clay(W3.shadeMix(P.ink, P.p2, 0.5), { lump: 0.14 }), { geo: W3.geo.blob(0.55, 3), breathe: 0, shadow: 0.7 }); k.m.userData.groundY = 0; }
+  for (const k of rocks) { k.m = W3.body(M(INK ? P.p1 : W3.shadeMix(P.ink, P.p2, 0.5), { lump: 0.14 }), { geo: W3.geo.blob(0.55, 3), breathe: 0, shadow: 0.7, ink: INK && { width: 2.4 } }); k.m.userData.groundY = 0; }
   const hero = W3.body(W3.mat.jelly(P.p1, { face: true }), { tint: P.p1 });
   const port = innerWidth < innerHeight;
   W3.cam.diorama({ size: port ? 8.4 : 11, yaw: port ? -0.3 : -0.55, pitch: 0.66, lag: 5 }); W3.fog(port ? 7 : 9, port ? 15 : 18);
   if (Q.get('post') !== '0') W3.post({ focus: 0.5, band: 0.18, blur: 1, grain: 0.045 });
   const NAMES = ['ZOK', 'MIRA', 'BEL', 'TOTO', 'KAI'], GOFF = [-0.55, 0.35, -1.2, 0.8, -0.25], GLANE = [0, -1, 1, 1, -1];
-  const HOP = 0.42;
+  const HOP = 0.42, EXTRA = +(Q.get('ghosts') || 0);
   const posAt = (time, lane0 = 0) => {                // hop k happens over [k*HOP, k*HOP + 0.3]
     const k = Math.max(0, Math.floor(time / HOP)), f = Math.min(1, (time - k * HOP) / 0.3);
     const ra = Math.min(ROWS - 1, k), rb = Math.min(ROWS - 1, k + 1);
@@ -154,8 +155,9 @@ VIEWS.scene = () => {
       // gems spin + bob + coloured shadow
       for (const g of gems) if (!g.got) { g.m.rotation.y = T * 1.6 + g.r; g.m.position.y = 0.75 + Math.sin(T * 2.4 + g.r) * 0.08; W3.shadow(g.m.position.x, g.m.position.z, 0.32, 0.4, P.accent); }
       // 5 ghost replays of the same course, offset in time and lane, with name tags
+      for (let i = 0; i < EXTRA; i++) { const g = posAt(Math.max(0, runT - 1.5 - i * 0.37), (i % 5) - 2); W3.ghost(g.x + ((i * 7) % 5 - 2) * 0.12, g.y, g.z, { key: 'x' + i, hop: false, alpha: 0.45, col: P.p2 }); }
       NAMES.forEach((n, i) => { const g = posAt(Math.max(0, runT + GOFF[i] + (i === 2 && tt > 14 ? -9 : 0)), GLANE[i]); if (i === 2 && tt > 14 && tt < 17) return;
-        W3.ghost(g.x, g.y, g.z, { key: n, name: n, hop: false, alpha: 0.5, col: [P.p2, '#d9ccff', '#ffe2b8', P.p2, '#ccefff'][i] }); });
+        W3.ghost(g.x, g.y, g.z, { key: n, name: n, hop: false, alpha: 0.62, col: [P.p2, '#d9ccff', '#ffe2b8', P.p2, '#ccefff'][i] }); });
       floats = floats.filter(f => (f.t += dt) < 0.9);
       st.score = score; st.tt = tt; st.dead = !alive; st.hero = p;
     },

@@ -50,6 +50,12 @@ Read `packs/README.md` before using one: what each needs at the bell, how long i
 - Global leaderboard: `../vibers-league/bin/pack-leaderboard.sh` from the game folder, creates the Neon database after the bell (15 s): [packs/03-leaderboard.md](packs/03-leaderboard.md).
 - **Ghosts (the room pack):** `../vibers-league/bin/pack-ghosts.sh`: replays of others' runs on the same course, death markers, live players with name tags, a LIVE board, and a projector view at `?screen=1`. GAME must define `ghostPos(p)` and `toScreen(x, y)`: [packs/02-ghosts.md](packs/02-ghosts.md). Load-test with `node ../vibers-league/bin/ghost-load.mjs <url> 50 60`, then wipe rows with `bin/neon-sql.sh`.
 - **Look and sound:** delegate to the `vbl-art-director` and `vbl-sound-designer` agents (kit `.claude/agents/`), which use the `materials` and `audio` packs: [packs/art/README.md](packs/art/README.md), [packs/audio/README.md](packs/audio/README.md). Brief them with a concrete material and mood, never "make it look nice".
+- **3D:** the `vbl-3d-artist` agent and the `world3d` pack (three.js r186 from a CDN, clay/candy/ink looks, jelly/glass/clay materials, diorama or chase camera, ghosts wired): [packs/art/README-3d.md](packs/art/README-3d.md). 2D + materials is the safer default; 3D pays off for diorama hoppers, lane runners, toy and tabletop briefs.
+- **Music:** `AUD.compose({ base: 'boss'|'lofiS'|'chase', seed, minutes })` makes a several-minute arranged song on demand (user's favourites: sampled lofi, boss, chase; never chip or toon).
+
+## Dry runs in pilot mode
+
+The user pilots: they deal the brief with `bin/brief.sh` (prints the brief only, starts the clock), paste it to you, and decide every step; you build what they ask. Never open `dryruns/briefs.md` or run `bin/twist.sh` yourself: the twist must be news to both of you. At 30:00 the user runs `bin/twist.sh` and pastes it. Reference game with every pack wired: `examples/flipside/`.
 
 ## After
 

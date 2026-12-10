@@ -16,3 +16,8 @@ create unlogged table if not exists live (
   updated_at timestamptz not null default now()
 );
 create index if not exists live_fresh on live (updated_at)
+;
+alter table live add column if not exists room text not null default 'solo';
+alter table live add column if not exists st text not null default 'play';
+alter table live add column if not exists trail jsonb;
+create index if not exists live_room on live (room, updated_at)

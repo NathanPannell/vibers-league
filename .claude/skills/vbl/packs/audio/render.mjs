@@ -4,6 +4,8 @@
 //   node render.mjs --serve    → just serve render.html for live audition in your own browser
 //   --style-file my-style.js   → also load a file of AUD.add('name', {...}) calls (a game's own style)
 //   --only name[,name]         → render only these styles · --no-sfx → skip the sfx renders (fast: ~10 s per style)
+//   --compose boss:42[,lofiS:7] → compose + render whole songs (game-like level ramp), print section maps and repetition;
+//                                 --secs 60 renders only the first minute (the quick check), --out long names them long_<base>.wav
 // No npm packages. Chrome: $CHROME, or the usual install paths.
 import http from 'node:http';
 import fs from 'node:fs';
@@ -18,7 +20,9 @@ const out = path.join(here, 'renders');
 const argv = process.argv.slice(2), arg = k => { const i = argv.indexOf(k); return i >= 0 ? argv[i + 1] : null; };
 const serveOnly = argv.includes('--serve'), styleFile = arg('--style-file') && path.resolve(arg('--style-file'));
 if(styleFile && !fs.existsSync(styleFile)){ console.log('STOP: no file ' + styleFile); process.exit(1); }
-const query = [styleFile && 'extra=/extra.js', arg('--only') && 'only=' + encodeURIComponent(arg('--only')), argv.includes('--no-sfx') && 'nosfx=1'].filter(Boolean);
+const query = [styleFile && 'extra=/extra.js', arg('--only') && 'only=' + encodeURIComponent(arg('--only')), argv.includes('--no-sfx') && 'nosfx=1',
+  arg('--compose') && 'compose=' + encodeURIComponent(arg('--compose')), arg('--secs') && 'secs=' + +arg('--secs'), arg('--out') && 'out=' + encodeURIComponent(arg('--out'))].filter(Boolean);
+const T0 = Date.now();
 fs.mkdirSync(out, { recursive: true });
 
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.wav': 'audio/wav', '.md': 'text/plain' };
@@ -36,7 +40,7 @@ const server = http.createServer((req, res) => {
         if(!/^[\w.-]+\.wav$/.test(name)){ res.writeHead(400); return res.end('bad name'); }
         fs.writeFileSync(path.join(out, name), body); process.stdout.write('.');
       } else if(u.pathname === '/results'){
-        results = JSON.parse(body.toString()); fs.writeFileSync(path.join(out, 'levels.json'), JSON.stringify(results, null, 2));
+        results = JSON.parse(body.toString()); fs.writeFileSync(path.join(out, results.long ? 'long.json' : 'levels.json'), JSON.stringify(results, null, 2));
       } else if(u.pathname === '/log') console.log('\n' + body.toString());
       res.writeHead(200); res.end('ok');
     });
@@ -62,6 +66,21 @@ function finish(){
   if(chrome) try { chrome.kill(); } catch {}
   server.close();
   if(!results){ console.log('\nNo results (see errors above).'); process.exit(1); }
+  if(results.long){
+    let bad = 0;
+    for(const r of results.long){
+      const ok = r.peak < -1 && r.rms >= -21 && r.rms <= -13 && r.repeats8 === 0 && r.knee <= 0.3;
+      if(!ok) bad++;
+      console.log(`\n\n${r.name}: ${r.title}`);
+      console.log(`  ${r.bars} bars, ${r.distinct} distinct (${(100 * r.distinct / r.bars).toFixed(0)} %), back-to-back identical 8-bar blocks: ${r.repeats8} (with the level ramp: ${r.repeats8ramp}); loops to A at ${r.loopAt} s`);
+      console.log(`  rendered ${r.secs} s: peak ${f1(r.peak)} rms ${f1(r.rms)} crest ${r.crest.toFixed(1)} st400max ${f1(r.st400max)} | >4 kHz ${r.hf4.toFixed(1)} % >8 kHz ${r.hf8.toFixed(2)} % knee ${r.knee.toFixed(3)} % | compose ${r.composeMs.toFixed(0)} ms, render ${(r.renderMs / 1000).toFixed(1)} s  ${ok ? 'ok' : 'CHECK'}`);
+      console.log('  time   section     bars  L   rms   layers');
+      for(const m of r.map) console.log(`  ${(Math.floor(m.t / 60) + ':' + String(Math.floor(m.t % 60)).padStart(2, '0')).padStart(5)}  ${m.kind.padEnd(10)}  ${String(m.bars).padStart(3)}  ${m.L}  ${f1(m.rms)}  ${m.layers}`);
+      console.log(`  file: renders/${r.file} (mono 24 kHz)`);
+    }
+    console.log(`\nTargets: peak < -1 dBFS, whole-song RMS -21..-13, no back-to-back identical 8-bar block, knee <= 0.3 %. Wall time ${((Date.now() - T0) / 1000).toFixed(1)} s.`);
+    process.exit(bad ? 1 : 0);
+  }
   console.log('\n\nMUSIC (dBFS)       peak   rms  | L1 rms | L5 rms  L5 peak | full L5: peak   rms   st400max | end peak');
   let bad = 0;
   for(const r of results.music){
@@ -97,5 +116,5 @@ server.listen(0, '127.0.0.1', () => {
   chrome = spawn(exe, ['--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check', '--mute-audio',
     '--autoplay-policy=no-user-gesture-required', `--user-data-dir=${prof}`, url + '?' + ['auto=1', ...query].join('&')], { stdio: 'ignore' });
   process.stdout.write('rendering');
-  setTimeout(() => { console.log('\nSTOP: timed out after 300 s'); finish(); }, 300000);
+  const lim = arg('--compose') ? 900 : 300; setTimeout(() => { console.log(`\nSTOP: timed out after ${lim} s`); finish(); }, lim * 1000);
 });
