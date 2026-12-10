@@ -20,7 +20,7 @@
   canvas{display:block;width:100vw;height:100vh;height:100dvh}
   .ui{position:fixed;z-index:2}
   #mute{top:12px;right:12px;background:rgba(255,255,255,.08);color:#fff;border:1px solid rgba(255,255,255,.25);border-radius:10px;font:600 14px system-ui;padding:8px 12px;cursor:pointer}
-  #modes{left:50%;top:64%;transform:translateX(-50%);display:flex;gap:12px}
+  #modes{left:50%;top:64%;transform:translateX(-50%);display:flex;gap:12px;flex-wrap:wrap;justify-content:center;width:max-content;max-width:94vw}
   #modes[hidden],#share[hidden]{display:none}
   #modes button{border:0;border-radius:14px;font:800 18px system-ui;padding:14px 20px;cursor:pointer;white-space:nowrap;color:#04121f}
   #modes small{display:block;font-weight:600;font-size:11px;opacity:.75}
@@ -45,6 +45,7 @@ const THEME = {
   bg: '#0b0d1a', fg: '#ffffff', accent: '#ffd34d', danger: '#e85d5d',
   players: ['#77ccff', '#ff8ad8', '#7fffb0', '#ffb347'],   // 6-digit hex only (alpha is appended)
   key: '__SLUG__',                                          // localStorage prefix
+  music: true,                                              // procedural music loop during play (respects mute)
 };
 // Modes shown on the title screen. Remove 'duo' if it doesn't fit the game.
 const MODES = [
@@ -91,25 +92,83 @@ const sfx = {
   start: () => { tone(440, 0.1, 'triangle', 0.1); tone(660, 0.12, 'triangle', 0.1, 0, 0.09); },
   level: () => { tone(520, 0.15, 'triangle', 0.1); tone(780, 0.2, 'triangle', 0.1, 0, 0.12); },
 };
-const buzz = p => { if(navigator.vibrate) navigator.vibrate(p); };
+const buzz = p => { if(navigator.vibrate && (!navigator.userActivation || navigator.userActivation.hasBeenActive)) navigator.vibrate(p); };
+
+// ---------- juice (pack 7): hit-stop, flash, squash, music ----------
+let hitT = 0, flashA = 0, flashC = '#ffffff';
+const hitstop = s => { hitT = Math.max(hitT, s); };                 // freeze the game for s seconds on impact
+const flash = (c = '#ffffff', a = 0.5) => { flashC = c; flashA = Math.max(flashA, a); };
+const squash = (o, amt = 0.35) => { o.sq = amt; };                   // set on impact/jump; decays in update
+const sqScale = o => { const q = o.sq || 0; return [1 + q, 1 - q]; }; // ctx.scale(...sqScale(o)) when drawing o
+const music = (() => {
+  let timer = null, step = 0, next = 0;
+  const bass = [0, 0, 7, 0, 5, 0, 3, 5], arp = [12, 15, 19, 22, 19, 15, 12, 10], hz = n => 110 * Math.pow(2, n / 12);
+  function tick(){
+    if(!AC) return;
+    if(muted || paused || state !== 'play'){ next = AC.currentTime + 0.05; return; }
+    const spb = 60 / (112 + level * 6) / 2;                          // eighth notes, faster each level
+    while(next < AC.currentTime + 0.12){
+      const d = Math.max(0, next - AC.currentTime);
+      if(step % 2 === 0) tone(hz(bass[(step >> 1) % 8]), spb * 1.6, 'triangle', 0.06, 0, d);
+      if(level >= 2) tone(hz(arp[step % 8]), spb * 0.6, 'square', 0.016, 0, d);
+      if(step % 4 === 2) tone(1800, 0.02, 'square', 0.012, -1200, d);
+      next += spb; step++;
+    }
+  }
+  return { start(){ if(THEME.music && !timer){ next = AC ? AC.currentTime + 0.05 : 0; step = 0; timer = setInterval(tick, 40); } },
+           stop(){ clearInterval(timer); timer = null; } };
+})();
 
 // ---------- DOM buttons ----------
 const modesEl = document.getElementById('modes'), shareBtn = document.getElementById('share');
 for(const el of [muteBtn, modesEl, shareBtn]) el.addEventListener('pointerdown', e => e.stopPropagation());
 muteBtn.addEventListener('click', e => { e.stopPropagation(); muted = !muted; store.set('muted', muted); setMute(); audio(); });
-MODES.forEach((m, i) => {
-  const b = document.createElement('button');
-  b.innerHTML = m.label + (m.sub ? `<small>${m.sub}</small>` : '');
-  b.style.background = THEME.players[i % THEME.players.length];
-  b.addEventListener('click', e => { e.stopPropagation(); start(m.id); });
-  modesEl.appendChild(b);
-});
-if(MODES.length < 2) modesEl.hidden = true;
+function buildModes(){                       // called after packs load, so packs can add modes
+  modesEl.innerHTML = '';
+  MODES.forEach((m, i) => {
+    const b = document.createElement('button');
+    b.innerHTML = m.label + (m.sub ? `<small>${m.sub}</small>` : '');
+    b.style.background = THEME.players[i % THEME.players.length];
+    b.addEventListener('click', e => { e.stopPropagation(); (m.onPick || start)(m.id); });
+    modesEl.appendChild(b);
+  });
+  modesEl.hidden = MODES.length < 2 || state === 'play';
+}
+
+// ---------- share card (pack 6): picture of the result + native share sheet ----------
+let snap = null;                              // copy of the canvas at the moment of game over
+async function shareCard(){
+  const c = document.createElement('canvas'); c.width = c.height = 1080; const g = c.getContext('2d');
+  g.fillStyle = THEME.bg; g.fillRect(0, 0, 1080, 1080);
+  if(snap){ const s = Math.min(1000 / snap.width, 600 / snap.height), w = snap.width * s, h = snap.height * s;
+    g.globalAlpha = 0.85; g.drawImage(snap, (1080 - w) / 2, 300 + (600 - h) / 2, w, h); g.globalAlpha = 1;
+    g.strokeStyle = 'rgba(255,255,255,.25)'; g.lineWidth = 4; g.strokeRect((1080 - w) / 2, 300 + (600 - h) / 2, w, h); }
+  const T = (str, y, size, col = THEME.fg, wt = 800) => { g.fillStyle = col; g.font = `${wt} ${size}px system-ui,Segoe UI,sans-serif`; g.textAlign = 'center'; g.fillText(str, 540, y); };
+  T(THEME.name, 120, 84);
+  T(resultLine(), 230, 64, THEME.accent);
+  T(location.host, 1000, 40, 'rgba(255,255,255,.75)', 600);
+  const blob = await new Promise(r => c.toBlob(r, 'image/png'));
+  const file = new File([blob], `${THEME.key.replace(/\W/g, '') || 'score'}.png`, { type: 'image/png' });
+  const text = shareText();
+  try {
+    if(navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: THEME.name, text }); return 'Shared!'; }
+    if(navigator.share){ await navigator.share({ title: THEME.name, text, url: location.origin }); return 'Shared!'; }
+  } catch (e) { if(e && e.name === 'AbortError') return null; }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = file.name; a.click();
+  try { await navigator.clipboard.writeText(text); } catch {}
+  return 'Image saved · link copied';
+}
 shareBtn.addEventListener('click', async e => {
-  e.stopPropagation();
-  const msg = shareText();
-  try { if(navigator.share) await navigator.share({ title: THEME.name, text: msg }); else { await navigator.clipboard.writeText(msg); shareBtn.textContent = 'Copied!'; } } catch {}
+  e.stopPropagation(); const label = await shareCard(); if(label) shareBtn.textContent = label;
 });
+
+// ---------- hooks for packs ----------
+const hooks = {};
+const on = (k, f) => (hooks[k] = hooks[k] || []).push(f);           // 'start' 'update' 'kill' 'over' 'draw' 'press'
+const emit = (k, ...a) => (hooks[k] || []).forEach(f => f(...a));
+// Seeded RNG: use rng() (not Math.random) for anything every player must see the same: spawns, levels, layouts.
+let seed = 1;
+function rng(){ seed = seed + 0x6D2B79F5 | 0; let x = Math.imul(seed ^ seed >>> 15, 1 | seed); x = x + Math.imul(x ^ x >>> 7, 61 | x) ^ x; return ((x ^ x >>> 14) >>> 0) / 4294967296; }
 
 // ---------- core state ----------
 let state = 'title';          // title | play | over
@@ -119,28 +178,40 @@ let best = store.get('best', 0);
 const series = [0, 0, 0, 0];
 const modeDef = () => MODES.find(m => m.id === mode);
 
-function start(m){
-  audio(); mode = m; state = 'play'; paused = false; t = 0; overT = 0; shake = 0;
-  parts = []; floats = []; level = 1; levelT = 2; newBest = false;
-  players = Array.from({ length: modeDef().players }, (_, i) => ({
-    id: i + 1, col: THEME.players[i], score: 0, combo: 0, alive: true, inv: 0, ...GAME.newPlayer(i, modeDef().players),
+function start(m, s){
+  audio(); mode = m; state = 'play'; paused = false; t = 0; overT = 0; shake = 0; hitT = 0; flashA = 0;
+  parts = []; floats = []; level = 1; levelT = 2; newBest = false; snap = null;
+  seed = s === undefined ? (Math.random() * 2 ** 31) | 0 : s;
+  const md = modeDef();
+  players = Array.from({ length: md.players }, (_, i) => ({
+    id: i + 1, col: THEME.players[i], score: 0, combo: 0, alive: true, inv: 0, sq: 0,
+    remote: (md.remote || []).includes(i),             // remote players are driven by a pack (online), not by GAME physics
+    ...GAME.newPlayer(i, md.players),
   }));
   GAME.init();
-  modesEl.hidden = true; shareBtn.hidden = true; sfx.start();
+  modesEl.hidden = true; shareBtn.hidden = true; sfx.start(); music.start();
+  emit('start', m);
 }
 function kill(p){
   if(!p.alive) return;
-  p.alive = false; sfx.boom(); shake = 14; buzz([60, 40, 120]);
+  p.alive = false; sfx.boom(); shake = 14; buzz([60, 40, 120]); hitstop(0.12); flash(THEME.danger, 0.35);
+  emit('kill', p);
   if(players.length > 1 && players.some(q => q.alive)) floatText(`P${p.id} is out!`, CX, CY, p.col, 1.5);
   if(players.every(q => !q.alive)) gameOver();
 }
 function gameOver(){
-  state = 'over'; overT = 0; shareBtn.hidden = false; shareBtn.textContent = players.length > 1 ? 'Share result' : 'Share score';
+  snap = document.createElement('canvas'); snap.width = cv.width; snap.height = cv.height; snap.getContext('2d').drawImage(cv, 0, 0);
+  music.stop(); state = 'over'; overT = 0; shareBtn.hidden = false; shareBtn.textContent = players.length > 1 ? 'Share result' : 'Share score';
   setTimeout(() => { if(state === 'over' && MODES.length > 1) modesEl.hidden = false; }, 500);
   if(players.length === 1 && players[0].score > best){ best = players[0].score; newBest = true; store.set('best', best); }
   if(players.length > 1){ const w = winner(); if(w) series[w.id - 1]++; }
+  emit('over');
 }
 function winner(){ const s = [...players].sort((a, b) => b.score - a.score); return s[0].score > s[1].score ? s[0] : null; }
+function resultLine(){
+  if(players.length > 1){ const w = winner(); return (w ? `P${w.id} wins · ` : 'Draw · ') + players.map(p => p.score).join(' – '); }
+  return `Score ${players[0] ? players[0].score : 0}`;
+}
 function shareText(){
   if(players.length > 1) return `${THEME.name}: ${players.map(p => `P${p.id} ${p.score}`).join(' vs ')}. Play: ${location.origin}`;
   return `I scored ${players[0] ? players[0].score : 0} in ${THEME.name}. Beat me: ${location.origin}`;
@@ -151,13 +222,16 @@ function addScore(p, n, x, y){ p.score += n; if(x !== undefined) floatText('+' +
 // P1: Space/Enter/A/W/S/D/arrows-left/up/ShiftLeft  ·  P2: L/K/J/I/ArrowRight/ShiftRight  · pointer: left/right half
 const P1_KEYS = ['KeyA','KeyS','KeyD','KeyW','ShiftLeft','ArrowLeft','ArrowUp'];
 const P2_KEYS = ['KeyL','KeyK','KeyJ','KeyI','ShiftRight','ArrowRight','ArrowDown'];
+let inputLock = false;                         // packs set this while a lobby or dialog owns the screen
 function press(who){
   audio();
+  if(inputLock) return;
   if(paused){ paused = false; last = performance.now(); return; }
   if(state === 'title'){ start(MODES[0].id); return; }
-  if(state === 'over'){ if(overT > 0.5) start(mode); return; }
-  const p = players.length === 1 ? players[0] : players[who] || players[0];
-  if(p && p.alive){ sfx.press(p.id - 1); GAME.press(p); }
+  if(state === 'over'){ if(overT > 0.5) (modeDef().onRestart || start)(mode); return; }
+  const locals = players.filter(q => !q.remote);
+  const p = locals.length === 1 ? locals[0] : locals[who] || locals[0];
+  if(p && p.alive){ sfx.press(p.id - 1); GAME.press(p); emit('press', p); }
 }
 addEventListener('keydown', e => {
   if(e.repeat) return;
@@ -166,15 +240,15 @@ addEventListener('keydown', e => {
   if(c === 'KeyM'){ muteBtn.click(); return; }
   if(c === 'KeyP' || c === 'Escape'){ if(state === 'play') paused = !paused; return; }
   if(state !== 'play'){ const n = +c.replace(/\D/g, ''); if(c.startsWith('Digit') && MODES[n - 1]){ start(MODES[n - 1].id); return; } }
-  if(players.length > 1 && state === 'play'){
+  if(players.filter(q => !q.remote).length > 1 && state === 'play'){
     if(P1_KEYS.includes(c) || c === 'Space'){ e.preventDefault(); press(0); return; }
     if(P2_KEYS.includes(c) || c === 'Enter'){ e.preventDefault(); press(1); return; }
     return;
   }
   if(['Space','Enter',...P1_KEYS,...P2_KEYS].includes(c)){ e.preventDefault(); press(0); }
 });
-cv.addEventListener('pointerdown', e => { e.preventDefault(); press(players.length > 1 && e.clientX >= W/2 ? 1 : 0); });
-document.addEventListener('visibilitychange', () => { if(document.hidden && state === 'play') paused = true; });
+cv.addEventListener('pointerdown', e => { e.preventDefault(); press(players.filter(q => !q.remote).length > 1 && e.clientX >= W/2 ? 1 : 0); });
+document.addEventListener('visibilitychange', () => { if(document.hidden && state === 'play' && !modeDef().remote) paused = true; });
 
 // ---------- juice helpers ----------
 function burst(x, y, col, n=12, sp=1){
@@ -200,19 +274,19 @@ const GAME = {
   newPlayer(i, n){ return { lane: i === 0 ? 1 : 3, x: 0, y: 0 }; },
   init(){ this.objs = []; this.spawnT = 0.5; },
   laneX(l){ return CX + (l - 2) * U*16; },
-  press(p){ p.lane = (p.lane + 1) % 5; burst(this.laneX(p.lane), H - U*12, p.col, 5, 0.6); },
+  press(p){ p.lane = (p.lane + 1) % 5; squash(p, 0.35); burst(this.laneX(p.lane), H - U*12, p.col, 5, 0.6); },
   update(dt){
     const d = difficulty();
     this.spawnT -= dt;
-    if(this.spawnT <= 0){ this.objs.push({ lane: Math.random()*5 | 0, y: -U*5, v: U*(30 + d*45) }); this.spawnT = 0.6 - d*0.35; }
-    for(const p of players){ p.x += (this.laneX(p.lane) - p.x) * Math.min(1, dt*18); p.y = H - U*12; }
+    if(this.spawnT <= 0){ this.objs.push({ lane: rng()*5 | 0, y: -U*5, v: U*(30 + d*45) }); this.spawnT = 0.6 - d*0.35; }
+    for(const p of players){ p.x += (this.laneX(p.lane) - p.x) * Math.min(1, dt*18); p.y = H - U*12; p.sq = Math.max(0, p.sq - dt*3); }
     for(const o of this.objs){
       o.y += o.v*dt;
       for(const p of players){
-        if(!p.alive || o.hit) continue;
+        if(!p.alive || p.remote || o.hit) continue;
         if(o.lane === p.lane && Math.abs(o.y - p.y) < U*5){ o.hit = true; if(p.inv > 0) continue; burst(p.x, p.y, THEME.danger, 30, 1.5); kill(p); }
       }
-      if(!o.done && o.y > H - U*6){ o.done = true; for(const p of players) if(p.alive){ p.combo++; addScore(p, 1); } if(players.some(p => p.alive)) sfx.point(1); }
+      if(!o.done && o.y > H - U*6){ o.done = true; for(const p of players) if(p.alive && !p.remote){ p.combo++; addScore(p, 1); } if(players.some(p => p.alive)) sfx.point(1); }
     }
     this.objs = this.objs.filter(o => o.y < H + U*10 && !o.hit);
   },
@@ -220,7 +294,8 @@ const GAME = {
     for(let l = 0; l < 5; l++){ ctx.fillStyle = 'rgba(255,255,255,0.04)'; ctx.fillRect(this.laneX(l) - U*7, 0, U*14, H); }
     for(const o of this.objs){ ctx.fillStyle = THEME.danger; ctx.fillRect(this.laneX(o.lane) - U*5, o.y - U*3, U*10, U*6); }
     for(const p of players){ if(!p.alive) continue; ctx.fillStyle = p.col; ctx.shadowColor = p.col; ctx.shadowBlur = U*3;
-      ctx.beginPath(); ctx.arc(p.x, p.y, U*3.2, 0, Math.PI*2); ctx.fill(); ctx.shadowBlur = 0;
+      ctx.save(); ctx.translate(p.x, p.y); ctx.scale(...sqScale(p)); ctx.globalAlpha = p.remote ? 0.6 : 1;
+      ctx.beginPath(); ctx.arc(0, 0, U*3.2, 0, Math.PI*2); ctx.fill(); ctx.restore(); ctx.shadowBlur = 0;
       if(players.length > 1) text(p.id, p.x, p.y + 1, Math.max(10, U*3), THEME.bg, 800); }
   },
 };
@@ -228,6 +303,7 @@ const GAME = {
 // ---------- frame ----------
 function update(dt){
   if(state !== 'play'){ if(state === 'over') overT += dt; }
+  else if(!paused && hitT > 0){ hitT -= dt; }
   else if(!paused){
     t += dt;
     for(const p of players) p.inv = Math.max(0, p.inv - dt);
@@ -235,12 +311,14 @@ function update(dt){
     if(nl !== level){ level = nl; levelT = 2; sfx.level(); }
     levelT = Math.max(0, levelT - dt);
     GAME.update(dt);
+    emit('update', dt);
   }
   for(const p of parts){ p.x += p.vx*dt; p.y += p.vy*dt; p.vx *= 0.96; p.vy *= 0.96; p.life -= dt; }
   parts = parts.filter(p => p.life > 0);
   for(const f of floats){ f.y -= dt*U*6; f.life -= dt; }
   floats = floats.filter(f => f.life > 0);
   shake = Math.max(0, shake - dt*30);
+  flashA = Math.max(0, flashA - dt*2.5);
 }
 function panel(){ ctx.fillStyle = 'rgba(11,13,26,0.74)'; ctx.fillRect(0, 0, W, H); }
 function draw(){
@@ -253,7 +331,9 @@ function draw(){
   for(const p of parts){ ctx.globalAlpha = Math.max(0, p.life); ctx.fillStyle = p.col; ctx.fillRect(p.x - U*0.4, p.y - U*0.4, U*0.8, U*0.8); }
   for(const f of floats){ ctx.globalAlpha = Math.min(1, f.life*2); text(f.s, f.x, f.y, Math.max(13, U*2.6), f.col); }
   ctx.globalAlpha = 1; ctx.restore();
+  if(flashA > 0){ ctx.globalAlpha = flashA; ctx.fillStyle = flashC; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1; }
 
+  const online = players.some(q => q.remote);
   if(state === 'play'){
     if(players.length === 1){
       const p = players[0];
@@ -261,13 +341,13 @@ function draw(){
       text(`BEST ${best}`, 14, 24, small, 'rgba(255,255,255,.6)', 600, 'left');
     } else players.forEach((p, i) => {
       const x = W*(i + 1)/(players.length + 1), ty = W < 600 ? Math.max(topY, 74) : topY;
-      ctx.globalAlpha = p.alive ? 1 : 0.4; text(`P${p.id}  ${p.score}`, x, ty, big*0.8, p.col); ctx.globalAlpha = 1;
+      ctx.globalAlpha = p.alive ? 1 : 0.4; text(`P${p.id}${online && !p.remote ? ' (you)' : ''}  ${p.score}`, x, ty, big*0.8, p.col); ctx.globalAlpha = 1;
     });
     text(`LEVEL ${level}`, 14, players.length === 1 ? 24 + small*1.3 : 24, small, 'rgba(255,255,255,.6)', 600, 'left');
     if(levelT > 0){ ctx.globalAlpha = Math.min(1, levelT); text(`LEVEL ${level}`, CX, CY, big, THEME.accent); ctx.globalAlpha = 1; }
     if(t < 5){
       ctx.globalAlpha = Math.min(1, 5 - t);
-      if(players.length === 1) text(THEME.hint, CX, H - mid*2.2, mid, '#cfe', 600);
+      if(players.filter(q => !q.remote).length === 1) text(THEME.hint, CX, H - mid*2.2, mid, '#cfe', 600);
       else { const n = W < 600; text(n ? 'P1: tap left' : 'P1: tap LEFT half · A', W*0.25, H - mid*2.2, mid, players[0].col);
                                  text(n ? 'P2: tap right' : 'P2: tap RIGHT half · L', W*0.75, H - mid*2.2, mid, players[1].col); }
       ctx.globalAlpha = 1;
@@ -292,13 +372,20 @@ function draw(){
     }
     if(overT > 0.5) text('Tap to play again' + (MODES.length > 1 ? ', or pick a mode:' : ''), CX, CY + mid*1.6, small, 'rgba(124,204,255,.9)', 600);
   }
+  emit('draw', { big, mid, small, topY });
 }
+// ===================================================================
+// PACKS: bin/add-pack.sh inserts pack code below this line.
+// @@PACKS@@
+// ===================================================================
+buildModes();
+
 let last = performance.now();
 function loop(now){ const dt = Math.min(0.05, (now - last)/1000); last = now; update(dt); draw(); requestAnimationFrame(loop); }
 requestAnimationFrame(loop);
 
 // Test hook for automated checks (read-only use): window.__game.state etc.
-window.__game = { get state(){ return state; }, get players(){ return players; }, get t(){ return t; }, start, press };
+window.__game = { get state(){ return state; }, get players(){ return players; }, get t(){ return t; }, get mode(){ return mode; }, start, press, kill, shareCard };
 })();
 </script>
 <script defer src="/_vercel/insights/script.js"></script>

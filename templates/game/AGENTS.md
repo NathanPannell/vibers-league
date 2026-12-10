@@ -8,6 +8,8 @@ This folder is a 60-minute competition build. Speed and a working public URL bea
 - Commit straight to `main`. No branches, no PRs, no CI.
 - Change only the `THEME` object and the `GAME` section unless a feature needs the shell. Keep the stranger checklist working: title screen with how-to, keyboard **and** touch, phone and desktop layout, score + best, game over + instant restart, sound + mute, pause on tab hide, share button, meta tags.
 - Colours are 6-digit hex (alpha gets appended). The layout unit is `U`. Per-player state lives in `players[]`.
+- Use `rng()` (seeded) instead of `Math.random()` for spawns and layouts, and skip players with `p.remote` in physics and scoring, so the online pack keeps working. Juice helpers: `hitstop`, `flash`, `squash`/`sqScale`, `shake`, `burst`, `floatText`, `music`.
+- Feature packs (online 1v1, global leaderboard) and how to add them: the `vbl` skill, `packs/README.md` in the kit.
 
 ## Loop (every change)
 
