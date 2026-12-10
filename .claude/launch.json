@@ -42,6 +42,20 @@
         "templates/game"
       ],
       "port": 5175
+    },
+    {
+      "name": "dry2",
+      "runtimeExecutable": "python",
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "5177",
+        "--bind",
+        "127.0.0.1",
+        "--directory",
+        "../dryruns/vbl-dry-2"
+      ],
+      "port": 5177
     }
   ]
 }
