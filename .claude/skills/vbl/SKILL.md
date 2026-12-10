@@ -40,6 +40,10 @@ Local test server: `preview_start` with name `game` (kit `.claude/launch.json`, 
 
 Read `packs/README.md` before using one: what each needs at the bell, how long it takes, and what can fail. Never create a pack's backend before the bell.
 
+- Built into the template: share card and juice (`hitstop`, `flash`, `squash`, `music`): [packs/06-07-share-and-juice.md](packs/06-07-share-and-juice.md).
+- Online 1v1 by link: `../vibers-league/bin/add-pack.sh online` from the game folder, nothing to create: [packs/01-online.md](packs/01-online.md). The GAME section must use `rng()` for shared randomness and skip `p.remote` players.
+- Global leaderboard: `../vibers-league/bin/pack-leaderboard.sh` from the game folder, creates the Neon database after the bell (15 s): [packs/03-leaderboard.md](packs/03-leaderboard.md).
+
 ## After
 
 Write `dryruns/NN.md` (timeline, kinks, ideas) for dry runs. Deleting practice repos and projects is irreversible: ask the user first.
