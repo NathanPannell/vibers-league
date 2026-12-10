@@ -292,3 +292,7 @@ Decoding needs the AudioContext, which exists only after the first tap, so `load
 ## Disclosure note
 
 The VBL guide allows prepared code, art and sound that fit the brief, disclosed before the clock. Say something like: "Prepared before the event: a Web Audio music/sfx engine with five song styles written as data (our own code, `audio.js`). Any sound files are CC0 from <source>." If you use a CC-BY file, also put its credit line on the title screen.
+
+## No hi-hats or cymbals (user preference, 2026-12-09)
+
+Hats, crash, ride and shaker are off by default in every style: the user found the constant high ticking grating. Leave them off unless the user asks; then set `THEME.cymbals = true` or call `AUD.cymbals(true)`.

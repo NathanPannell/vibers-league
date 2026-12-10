@@ -12,21 +12,21 @@
         "keyChange": true,
         "bars": 116
       },
-      "secs": 182,
+      "secs": 30,
       "loopAt": 171.6,
       "bars": 116,
       "distinct": 101,
       "repeats8": 0,
       "repeats8ramp": 0,
-      "peak": -3.5135707041286235,
-      "rms": -19.103908877843367,
-      "crest": 15.590338173714743,
-      "st400max": -15.08799525549511,
-      "hf4": 2.535548531787527,
-      "hf8": 0.6522266016183341,
-      "knee": 0.0007973885524905933,
-      "composeMs": 11,
-      "renderMs": 76235.09999999404,
+      "peak": -5.0305583866305925,
+      "rms": -21.370333378561213,
+      "crest": 16.33977499193062,
+      "st400max": -16.684117915106768,
+      "hf4": 0.8326909477330756,
+      "hf8": 0.3903952080182926,
+      "knee": 0,
+      "composeMs": 14.200000002980232,
+      "renderMs": 11288.90000000596,
       "map": [
         {
           "t": 0,
@@ -35,7 +35,7 @@
           "bars": 8,
           "L": 1,
           "layers": "pad+drums(toms)",
-          "rms": -28
+          "rms": -27.9
         },
         {
           "t": 12.4,
@@ -44,324 +44,10 @@
           "bars": 16,
           "L": 1,
           "layers": "pad+bass+drums(toms)",
-          "rms": -19.3
-        },
-        {
-          "t": 36.8,
-          "sec": "build",
-          "kind": "build",
-          "bars": 4,
-          "L": 3,
-          "layers": "pad+bass+arp+drums",
-          "rms": -20.1
-        },
-        {
-          "t": 42.8,
-          "sec": "B",
-          "kind": "B",
-          "bars": 16,
-          "L": 3,
-          "layers": "pad+bass+arp+lead+drums(toms)",
-          "rms": -17.2
-        },
-        {
-          "t": 66.4,
-          "sec": "brk",
-          "kind": "breakdown",
-          "bars": 16,
-          "L": 5,
-          "layers": "pad+bass+lead+drums(toms)",
-          "rms": -23.2
-        },
-        {
-          "t": 89.8,
-          "sec": "A2",
-          "kind": "A'",
-          "bars": 16,
-          "L": 5,
-          "layers": "pad+bass+arp+lead+drums(ride)",
-          "rms": -19.3
-        },
-        {
-          "t": 113.2,
-          "sec": "C",
-          "kind": "bridge C",
-          "bars": 16,
-          "L": 5,
-          "layers": "pad+bass+arp+lead+drums(ride) HYPE key+2",
-          "rms": -18.7
-        },
-        {
-          "t": 136.5,
-          "sec": "B2",
-          "kind": "B'",
-          "bars": 16,
-          "L": 5,
-          "layers": "pad+bass+arp+lead+drums(toms) HYPE key+2",
-          "rms": -16.7
-        },
-        {
-          "t": 159.9,
-          "sec": "outro",
-          "kind": "outro",
-          "bars": 8,
-          "L": 5,
-          "layers": "pad+bass+arp+drums(toms)",
-          "rms": -21.1
-        },
-        {
-          "t": 171.6,
-          "sec": "A",
-          "kind": "A",
-          "bars": 16,
-          "L": 5,
-          "layers": "pad+bass+arp+lead+drums(toms) [loop]",
-          "rms": -19.3
-        }
-      ],
-      "file": "long_boss.wav"
-    },
-    {
-      "name": "lofiS-1",
-      "title": "Cozy lo-fi, sampled EP + strings + upright bass + vibes + LinnDrum (CDN) — composed #1 (chill, D major, 78 bpm)",
-      "composed": {
-        "base": "lofiS",
-        "seed": "1",
-        "mood": "chill",
-        "key": "D",
-        "bpm": 78,
-        "keyChange": true,
-        "bars": 60
-      },
-      "secs": 195,
-      "loopAt": 184.6,
-      "bars": 60,
-      "distinct": 55,
-      "repeats8": 0,
-      "repeats8ramp": 0,
-      "peak": -1.8397099277462696,
-      "rms": -17.924679483744047,
-      "crest": 16.084969555997777,
-      "st400max": -12.243590723098183,
-      "hf4": 3.1737132680221523,
-      "hf8": 0.21456615789521372,
-      "knee": 0.08465027036455608,
-      "composeMs": 4,
-      "renderMs": 42542.5,
-      "map": [
-        {
-          "t": 0,
-          "sec": "intro",
-          "kind": "intro",
-          "bars": 4,
-          "L": 1,
-          "layers": "pad+drums",
-          "rms": -26.4
-        },
-        {
-          "t": 12.3,
-          "sec": "A",
-          "kind": "A",
-          "bars": 8,
-          "L": 1,
-          "layers": "pad+bass+drums",
-          "rms": -19.4
-        },
-        {
-          "t": 36.9,
-          "sec": "build",
-          "kind": "build",
-          "bars": 4,
-          "L": 3,
-          "layers": "pad+pad2+bass+arp+drums",
-          "rms": -17.4
-        },
-        {
-          "t": 49.2,
-          "sec": "B",
-          "kind": "B",
-          "bars": 8,
-          "L": 4,
-          "layers": "pad+pad2+bass+arp+lead+drums HYPE",
-          "rms": -16.2
-        },
-        {
-          "t": 73.8,
-          "sec": "brk",
-          "kind": "breakdown",
-          "bars": 8,
-          "L": 5,
-          "layers": "pad+pad2+bass+lead+drums",
-          "rms": -21.1
-        },
-        {
-          "t": 98.5,
-          "sec": "A2",
-          "kind": "A'",
-          "bars": 8,
-          "L": 5,
-          "layers": "pad+pad2+bass+arp+lead+drums(ride)",
-          "rms": -18.6
-        },
-        {
-          "t": 123.1,
-          "sec": "C",
-          "kind": "bridge C",
-          "bars": 8,
-          "L": 5,
-          "layers": "pad+pad2+bass+arp+lead+drums HYPE key+2",
-          "rms": -16.1
-        },
-        {
-          "t": 147.7,
-          "sec": "B2",
-          "kind": "B'",
-          "bars": 8,
-          "L": 5,
-          "layers": "pad+pad2+bass+arp+lead+drums HYPE key+2",
-          "rms": -16.1
-        },
-        {
-          "t": 172.3,
-          "sec": "outro",
-          "kind": "outro",
-          "bars": 4,
-          "L": 5,
-          "layers": "pad+bass+arp+drums",
-          "rms": -19.6
-        },
-        {
-          "t": 184.6,
-          "sec": "A",
-          "kind": "A",
-          "bars": 8,
-          "L": 5,
-          "layers": "pad+bass+arp+lead+drums [loop]",
-          "rms": -19.1
-        }
-      ],
-      "file": "long_lofiS.wav"
-    },
-    {
-      "name": "chase-1",
-      "title": "Tense synthwave chase — composed #1 (tense, A minor, 133 bpm)",
-      "composed": {
-        "base": "chase",
-        "seed": "1",
-        "mood": "tense",
-        "key": "A",
-        "bpm": 133,
-        "keyChange": true,
-        "bars": 100
-      },
-      "secs": 178,
-      "loopAt": 167.5,
-      "bars": 100,
-      "distinct": 94,
-      "repeats8": 0,
-      "repeats8ramp": 0,
-      "peak": -1.5798766132769733,
-      "rms": -16.70561215563193,
-      "crest": 15.125735542354956,
-      "st400max": -12.839727259216609,
-      "hf4": 3.3823458929670958,
-      "hf8": 1.692347275154774,
-      "knee": 0.10451221687176743,
-      "composeMs": 6.899999991059303,
-      "renderMs": 60712.20000000298,
-      "map": [
-        {
-          "t": 0,
-          "sec": "intro",
-          "kind": "intro",
-          "bars": 4,
-          "L": 1,
-          "layers": "pad+drums",
-          "rms": -28
-        },
-        {
-          "t": 7.2,
-          "sec": "A",
-          "kind": "A",
-          "bars": 16,
-          "L": 1,
-          "layers": "pad+bass+drums",
-          "rms": -17.8
-        },
-        {
-          "t": 35.5,
-          "sec": "build",
-          "kind": "build",
-          "bars": 4,
-          "L": 3,
-          "layers": "pad+bass+arp+drums",
-          "rms": -17.6
-        },
-        {
-          "t": 42.4,
-          "sec": "B",
-          "kind": "B",
-          "bars": 16,
-          "L": 3,
-          "layers": "pad+bass+arp+lead+drums",
-          "rms": -15.6
-        },
-        {
-          "t": 69.1,
-          "sec": "brk",
-          "kind": "breakdown",
-          "bars": 8,
-          "L": 5,
-          "layers": "pad+bass+lead+drums",
           "rms": -19.5
-        },
-        {
-          "t": 82.2,
-          "sec": "A2",
-          "kind": "A'",
-          "bars": 16,
-          "L": 5,
-          "layers": "pad+bass+arp+lead+drums(ride)",
-          "rms": -17.1
-        },
-        {
-          "t": 108.5,
-          "sec": "C",
-          "kind": "bridge C",
-          "bars": 16,
-          "L": 5,
-          "layers": "pad+bass+arp+lead+drums HYPE key+2",
-          "rms": -15.8
-        },
-        {
-          "t": 134.7,
-          "sec": "B2",
-          "kind": "B'",
-          "bars": 16,
-          "L": 5,
-          "layers": "pad+bass+arp+lead+drums HYPE key+2",
-          "rms": -15.2
-        },
-        {
-          "t": 161,
-          "sec": "outro",
-          "kind": "outro",
-          "bars": 4,
-          "L": 5,
-          "layers": "pad+bass+arp+drums",
-          "rms": -17.6
-        },
-        {
-          "t": 167.5,
-          "sec": "A",
-          "kind": "A",
-          "bars": 16,
-          "L": 5,
-          "layers": "pad+bass+arp+lead+drums [loop]",
-          "rms": -17.3
         }
       ],
-      "file": "long_chase.wav"
+      "file": "compose_boss-1.wav"
     }
   ]
 }

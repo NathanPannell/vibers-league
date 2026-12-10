@@ -661,8 +661,13 @@ const AUD = (() => {
   };
   const VEL = { X: 1, x: 0.8, o: 0.8, g: 0.35, 1: 0.85, 2: 0.85, 3: 0.85 };
   function duckKick(t, v){ if(SX && song && song.duck){ const p = SX.duck.gain; p.setTargetAtTime(1 - song.duck * Math.min(1, v), t, 0.004); p.setTargetAtTime(1, t + 0.05, 0.1); } }
+  // No hi-hats, cymbals or shaker unless asked: the user found the constant high ticking grating (2026-12-09).
+  // Turn them back on with THEME.cymbals = true or AUD.cymbals(true).
+  let cymbals = null;
+  const CYM = { h: 1, y: 1, r: 1, p: 1 };
   function hit(k, ch, t, o, K){
     if(!(ch in VEL)) return;
+    if(CYM[k] && !(cymbals ?? env(() => THEME.cymbals, false))) return;
     const v = VEL[ch] * (K[k] ?? 0.7) * (1 + (Math.random() - 0.5) * 0.08), D = K.samples;
     if(D){                                      // sampled kit (falls back to the synth drum while loading or if missing)
       const key = k === 'h' && ch === 'o' ? 'o' : k === 't' ? 't' + ({ 1: 1, 2: 2, 3: 3 }[ch] || 2) : k, nm = D.map[key], u = nm && D.base + nm + '.' + (D.fmt || 'm4a');
@@ -920,6 +925,7 @@ const AUD = (() => {
     analyze,                                                                    // analyze(name, { level }) → { bars, distinct, repeats8, loopAt, map }
     add(name, data){ songs[name] = compile(name, data); return name; },          // throws a readable error on bad data
     data: name => STYLES[name || cur],                                           // copy one as a starting point
+    cymbals(on = true){ cymbals = !!on; },                                        // hats/crash/ride/shaker on or off (default off)
     intensity(n){ forcedL = n || null; },                                        // override level → layers (null = follow level)
     vol(m = 1, s = 1){ musicVol = m; sfxVol = s; if(B){ B.music.gain.value = 0.55 * m * (S0().vol || 1); B.sfxIn.gain.value = 0.9 * s; } },
     stinger: () => X.level(), cadence: win => (win ? X.win : X.lose)(),

@@ -110,3 +110,7 @@ Recipe for a new one (write it in GAME if no existing sfx fits, from `AUD.noise`
 - Event → sound map you wired (file:line for each change).
 - Measured levels from the render (peak, RMS by level, any `CHECK`).
 - Anything you couldn't do and what you need (e.g. a CC0 file to fetch, a visual cue missing for a sound).
+
+## Hard rule
+
+No hi-hats, cymbals, ride or shaker. They are off by default (`THEME.cymbals` unset). Do not turn them on or write patterns that depend on them unless the user asks for them by name. Carry the groove with kick, snare or clap, toms, bass and arp.
