@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AUD render + audition</title>
+<style>
+  body{font:14px system-ui,sans-serif;background:#111318;color:#e8e8ee;margin:20px;max-width:900px}
+  button,select{font:600 14px system-ui;margin:3px;padding:8px 12px;border-radius:8px;border:1px solid #445;background:#22252e;color:#fff;cursor:pointer}
+  pre{background:#0a0b0f;padding:12px;border-radius:8px;overflow:auto;font-size:12px}
+  .row{margin:10px 0}
+</style>
+</head>
+<body>
+<h2>AUD audio pack: audition and offline render</h2>
+<p>Served by <code>node render.mjs --serve</code>. <code>node render.mjs</code> runs the same renders in headless Chrome and writes WAVs to <code>renders/</code>.</p>
+<div class="row">Style <select id="style"></select>
+  Level <select id="level"><option>1</option><option>2</option><option>3</option><option selected>4</option><option>5</option></select>
+  <button id="play">Play music</button><button id="stop">Stop</button><button id="over">Game over (lose)</button><button id="overw">Game over (win)</button></div>
+<div class="row" id="sfx"></div>
+<div class="row"><button id="render">Render all to WAV (download)</button></div>
+<pre id="log"></pre>
+<script>
+const SR = 44100;
+const SFX_LIST = ['press', 'point', 'coin', 'combo', 'hurt', 'boom', 'start', 'level', 'whoosh', 'land', 'pop', 'jump', 'shoot', 'power', 'click', 'win', 'lose'];
+const logEl = document.getElementById('log');
+const log = s => { logEl.textContent += s + '\n'; };
+
+// The pack expects the template's globals; give it a minimal stand-in with setters.
+function makeEnv(src){
+  return new Function(`
+    let AC = null, muted = false, paused = false, state = 'play', level = 1, newBest = false, players = [{ score: 0 }];
+    const THEME = { music: true };
+    const hooks = {}; const on = (k, f) => (hooks[k] = hooks[k] || []).push(f); const emit = (k, ...a) => (hooks[k] || []).forEach(f => f(...a));
+    let tone = function(){};
+    const sfx = { press(){}, point(){}, hurt(){}, boom(){}, start(){}, level(){} };
+    const music = { start(){}, stop(){} };
+    ${src}
+    return { AUD, sfx, music, emit,
+      setAC(v){ AC = v; }, getAC(){ return AC; }, setState(v){ state = v; }, setLevel(v){ level = v; }, setNewBest(v){ newBest = v; } };
+  `)();
+}
+
+// ---------- measurement ----------
+const db = x => x > 0 ? 20 * Math.log10(x) : -120;
+function stats(buf, from = 0, to = buf.duration){
+  const a = Math.floor(from * buf.sampleRate), b = Math.min(buf.length, Math.floor(to * buf.sampleRate));
+  let peak = 0, sum = 0, n = 0;
+  for(let c = 0; c < buf.numberOfChannels; c++){ const d = buf.getChannelData(c); for(let i = a; i < b; i++){ const v = d[i], av = Math.abs(v); if(av > peak) peak = av; sum += v * v; n++; } }
+  return { peak: db(peak), rms: db(Math.sqrt(sum / Math.max(1, n))) };
+}
+// short-term RMS in windows of w seconds → [max, median]
+function shortTerm(buf, w, from = 0, to = buf.duration){
+  const sr = buf.sampleRate, L = Math.floor(w * sr), out = [];
+  const ch = [...Array(buf.numberOfChannels)].map((_, c) => buf.getChannelData(c));
+  for(let s = Math.floor(from * sr); s + L <= Math.min(buf.length, to * sr); s += L){
+    let sum = 0; for(const d of ch) for(let i = s; i < s + L; i++) sum += d[i] * d[i];
+    out.push(db(Math.sqrt(sum / (L * ch.length))));
+  }
+  const live = out.filter(x => x > -70).sort((p, q) => p - q);
+  return { max: live.length ? live[live.length - 1] : -120, median: live.length ? live[live.length >> 1] : -120 };
+}
+function wav(buf){
+  const ch = buf.numberOfChannels, n = buf.length, ab = new ArrayBuffer(44 + n * ch * 2), v = new DataView(ab);
+  const S = (o, s) => { for(let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
+  S(0, 'RIFF'); v.setUint32(4, 36 + n * ch * 2, true); S(8, 'WAVE'); S(12, 'fmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true);
+  v.setUint16(22, ch, true); v.setUint32(24, buf.sampleRate, true); v.setUint32(28, buf.sampleRate * ch * 2, true); v.setUint16(32, ch * 2, true);
+  v.setUint16(34, 16, true); S(36, 'data'); v.setUint32(40, n * ch * 2, true);
+  const data = [...Array(ch)].map((_, c) => buf.getChannelData(c));
+  let o = 44; for(let i = 0; i < n; i++) for(let c = 0; c < ch; c++){ const x = Math.max(-1, Math.min(1, data[c][i])); v.setInt16(o, x < 0 ? x * 32768 : x * 32767, true); o += 2; }
+  return new Blob([ab], { type: 'audio/wav' });
+}
+
+// ---------- CPU proxy: count started sources and the peak number playing at once ----------
+const SPANS = [];
+for(const C of [OscillatorNode, AudioBufferSourceNode]){
+  const st = C.prototype.start, sp = C.prototype.stop;
+  C.prototype.start = function(t = 0, ...a){ if(this.context instanceof OfflineAudioContext){ this.__span = [t, 1e9]; SPANS.push(this.__span); } return st.call(this, t, ...a); };
+  C.prototype.stop = function(t = 0){ if(this.__span) this.__span[1] = t; return sp.call(this, t); };
+}
+function cpu(from, to){
+  const sp = SPANS.filter(s => s[0] >= from && s[0] < to), ev = [];
+  for(const s of sp){ ev.push([s[0], 1], [Math.min(s[1], 1e8), -1]); }
+  ev.sort((a, b) => a[0] - b[0] || a[1] - b[1]); let c = 0, mx = 0; for(const e of ev){ c += e[1]; if(c > mx) mx = c; }
+  return { perSec: sp.length / (to - from), maxConcurrent: mx };
+}
+
+// ---------- spectrum: share of energy above f Hz (two cascaded 2nd-order high-passes) ----------
+const meanSq = b => { let s = 0, n = 0; for(let c = 0; c < b.numberOfChannels; c++){ const d = b.getChannelData(c); for(let i = 0; i < d.length; i++){ s += d[i] * d[i]; } n += d.length; } return s / n; };
+const kneePct = b => { let n = 0, t = 0; for(let c = 0; c < b.numberOfChannels; c++){ const d = b.getChannelData(c); for(let i = 0; i < d.length; i++){ if(Math.abs(d[i]) > 0.6) n++; } t += d.length; } return 100 * n / t; };   // share of samples in the soft clipper (> -4.4 dBFS)
+async function hfShare(buf, f){
+  const ac = new OfflineAudioContext(buf.numberOfChannels, buf.length, buf.sampleRate), src = ac.createBufferSource(); src.buffer = buf;
+  let n = src; for(let i = 0; i < 2; i++){ const h = ac.createBiquadFilter(); h.type = 'highpass'; h.frequency.value = f; h.Q.value = 0.707; n.connect(h); n = h; }
+  n.connect(ac.destination); src.start(); const out = await ac.startRendering();
+  return 100 * meanSq(out) / Math.max(1e-12, meanSq(buf));
+}
+
+// ---------- renders ----------
+let SRC = '';
+async function renderBuild(style){        // levels rise 1→5 (one step per 3.6 s), game over at 20 s
+  const E = makeEnv(SRC), secs = 24, ac = new OfflineAudioContext(2, SR * secs, SR);
+  E.setAC(ac); E.AUD.style(style); await E.AUD.ready();
+  const lv = t => Math.min(5, 1 + Math.floor(t / 3.6));
+  const bars = E.AUD.render({ seconds: 20, level: lv });
+  let prevL = 1;
+  for(const b of bars){ if(b.L > prevL){ E.AUD.at(Math.max(0.05, b.t - 0.35)); E.sfx.level(); prevL = b.L; } }
+  E.AUD.at(20); E.sfx.boom(); E.setState('over'); E.AUD.at(20.4); E.sfx.lose(); E.AUD.at();
+  const buf = await ac.startRendering();
+  const firstL5 = (bars.find(b => b.L >= 5) || { t: 14.4 }).t;
+  return { buf, bars, firstL5 };
+}
+async function renderFull(style, L = 5){     // 20 s at a fixed level (5 = everything on), starting at the 2nd section of the form
+  const E = makeEnv(SRC), secs = 20, ac = new OfflineAudioContext(2, SR * secs, SR);
+  E.setAC(ac); E.AUD.style(style); await E.AUD.ready();
+  E.AUD.render({ seconds: secs, level: () => L, from: 1 });
+  return await ac.startRendering();
+}
+async function renderSfx(name, style = 'chip'){
+  const E = makeEnv(SRC), secs = /win|lose/.test(name) ? 4 : 2, ac = new OfflineAudioContext(2, SR * secs, SR);
+  E.setAC(ac); E.AUD.style(style); await E.AUD.ready(); E.AUD.at(0.05);
+  if(name === 'combo'){ for(let k = 1; k <= 6; k++){ E.AUD.at(0.05 + k * 0.16); E.sfx.combo(k); } }
+  else E.sfx[name](name === 'point' ? 1 : undefined);
+  E.AUD.at();
+  return await ac.startRendering();
+}
+async function renderMix(style){             // music at L4 with sfx sprinkled on top (listening test for "sfx over music")
+  const E = makeEnv(SRC), secs = 16, ac = new OfflineAudioContext(2, SR * secs, SR);
+  E.setAC(ac); E.AUD.style(style); await E.AUD.ready();
+  E.AUD.render({ seconds: 15, level: () => 4, from: 1 });
+  const seq = ['press', 'point', 'coin', 'jump', 'land', 'pop', 'whoosh', 'shoot', 'hurt', 'combo', 'combo', 'combo', 'power'];
+  seq.forEach((n, i) => { E.AUD.at(1 + i * 0.9); E.sfx[n](n === 'combo' ? i - 8 : 1); });
+  E.AUD.at(13); E.sfx.boom(); E.setState('over'); E.AUD.at(13.4); E.sfx.lose(); E.AUD.at();
+  return await ac.startRendering();
+}
+
+async function save(name, buf, auto){
+  const blob = wav(buf);
+  if(auto) await fetch('/save?name=' + encodeURIComponent(name), { method: 'POST', body: blob });
+  else { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); }
+}
+const f1 = x => x.toFixed(1);
+const Q = new URLSearchParams(location.search);
+async function loadSrc(){                     // pack + optional extra style file (AUD.add(...) calls) from --style-file
+  let src = await (await fetch('../code/audio.js', { cache: 'no-store' })).text();
+  if(Q.get('extra')) src += ';\n' + await (await fetch(Q.get('extra'), { cache: 'no-store' })).text();
+  return src;
+}
+async function renderAll(auto){
+  SRC = await loadSrc();
+  const only = Q.get('only') ? Q.get('only').split(',') : null;
+  const styles = makeEnv(SRC).AUD.styles().map(s => s.name).filter(n => !only || only.includes(n)), res = { music: [], sfx: [], mix: [] };
+  for(const st of styles){
+    const { buf, bars, firstL5 } = await renderBuild(st), all = stats(buf, 0, 20), l1 = stats(buf, 0.3, 3.5), l5 = stats(buf, firstL5 + 0.2, 19.8);
+    SPANS.length = 0; const full = await renderFull(st, 5), cp = cpu(0, 20); SPANS.length = 0; const fs = stats(full), fst = shortTerm(full, 0.4), hf2 = await hfShare(full, 2000), hf4 = await hfShare(full, 4000), hf8 = await hfShare(full, 8000), knee = kneePct(full);
+    await save(st + '_build.wav', buf, auto); await save(st + '_full.wav', full, auto);
+    const perL = [1, 2, 3, 4, 5].map(L => { const bs = bars.filter(x => x.L === L); return bs.length ? stats(buf, bs[0].t + 0.1, Math.min(20, bs[bs.length - 1].t + 1.5)).rms : null; });
+    const r = { style: st, perL, buildPeak: all.peak, buildRms: all.rms, L1rms: l1.rms, L5rms: l5.rms, L5peak: l5.peak, endPeak: stats(buf, 19.9, 24).peak,
+                fullPeak: fs.peak, fullRms: fs.rms, fullST400max: fst.max, crest: fs.peak - fs.rms, hf2, hf4, hf8, knee, fullST400median: fst.median, srcPerSec: cp.perSec, maxVoices: cp.maxConcurrent };
+    res.music.push(r);
+    log(`${st.padEnd(6)} perL ${perL.map(x => x === null ? '-' : f1(x)).join(' ')} | build peak ${f1(r.buildPeak)} rms ${f1(r.buildRms)} | L1 rms ${f1(r.L1rms)} | L5 rms ${f1(r.L5rms)} peak ${f1(r.L5peak)} | full(L4) peak ${f1(r.fullPeak)} rms ${f1(r.fullRms)} st400 max ${f1(r.fullST400max)} | crest ${f1(r.crest)} dB, >4k ${r.hf4.toFixed(1)} %, >8k ${r.hf8.toFixed(2)} % | L5 sources/s ${r.srcPerSec.toFixed(0)} max voices ${r.maxVoices}`);
+  }
+  const refFull = await renderFull('chase', 4), musicST = shortTerm(refFull, 0.1).median;   // reference: the default style
+  if(!Q.has('nosfx')) for(const n of SFX_LIST){
+    const buf = await renderSfx(n), s = stats(buf), stt = shortTerm(buf, 0.1);
+    await save('sfx_' + n + '.wav', buf, auto);
+    const r = { sfx: n, peak: s.peak, st100max: stt.max, overMusic: stt.max - musicST };
+    res.sfx.push(r);
+    log(`sfx ${n.padEnd(7)} peak ${f1(r.peak)} st100 max ${f1(r.st100max)} (+${f1(r.overMusic)} dB over chip L4 median ${f1(musicST)})`);
+  }
+  if(!Q.has('nosfx')) for(const st of only || ['chip', 'lofi']){ const m = await renderMix(st), s = stats(m); await save('mix_' + st + '.wav', m, auto); res.mix.push({ style: st, peak: s.peak, rms: s.rms }); log(`mix_${st} peak ${f1(s.peak)} rms ${f1(s.rms)}`); }
+  if(!only || only.includes('lofiS')){          // synth vs sampled lofi, back to back (same section, level 4), plus load cost
+    const E = makeEnv(SRC), ac = new OfflineAudioContext(2, SR, SR); E.setAC(ac); const t0 = performance.now(); E.AUD.style('lofiS'); await E.AUD.ready();
+    res.sampled = { coldLoadMs: performance.now() - t0, perInstrument: E.AUD.sampleStats() };
+    const a = await renderFull('lofi', 4), b = await renderFull('lofiS', 4), gap = SR, cmp = new AudioBuffer({ numberOfChannels: 2, length: a.length + gap + b.length, sampleRate: SR });
+    for(let c = 0; c < 2; c++){ const d = cmp.getChannelData(c); d.set(a.getChannelData(c), 0); d.set(b.getChannelData(c), a.length + gap); }
+    await save('lofi_synth_vs_sampled.wav', cmp, auto);
+    const sa = stats(a), sb = stats(b);
+    res.sampled.compare = { synth: { peak: sa.peak, rms: sa.rms, hf4: await hfShare(a, 4000) }, sampled: { peak: sb.peak, rms: sb.rms, hf4: await hfShare(b, 4000) } };
+    log('sampled ' + JSON.stringify(res.sampled));
+  }
+  if(auto){ await fetch('/results', { method: 'POST', body: JSON.stringify(res) }); await fetch('/done'); }
+  return res;
+}
+
+// ---------- live audition ----------
+let LIVE = null, ctx = null;
+async function live(){
+  if(LIVE) return LIVE;
+  SRC = await loadSrc();
+  LIVE = makeEnv(SRC); ctx = new AudioContext(); LIVE.setAC(ctx);
+  return LIVE;
+}
+(async () => {
+  if(new URLSearchParams(location.search).has('auto')){
+    window.__AUD_DEBUG = true;
+    console.error = (...a) => fetch('/log', { method: 'POST', body: 'console.error ' + a.map(x => x && x.stack || String(x)).join(' ') });
+    try { await renderAll(true); }
+    catch (e) { await fetch('/log', { method: 'POST', body: 'ERROR ' + (e && e.stack || e) }); await fetch('/done'); }
+    return;
+  }
+  SRC = await loadSrc();
+  const sel = document.getElementById('style');
+  for(const s of makeEnv(SRC).AUD.styles()){ const o = document.createElement('option'); o.value = s.name; o.textContent = `${s.name}: ${s.title} (${s.bpm} bpm, ${s.key})`; sel.appendChild(o); }
+  const lv = document.getElementById('level');
+  document.getElementById('play').onclick = async () => { const E = await live(); await ctx.resume(); E.setState('play'); E.setLevel(+lv.value); E.AUD.style(sel.value); E.music.start(); };
+  document.getElementById('stop').onclick = async () => { const E = await live(); E.music.stop(); };
+  sel.onchange = async () => { const E = await live(); E.AUD.style(sel.value); };
+  lv.onchange = async () => { const E = await live(); E.setLevel(+lv.value); E.sfx.level(); };
+  for(const o of ['over', 'overw']) document.getElementById(o).onclick = async () => { const E = await live(); E.sfx.boom(); E.music.stop(); E.setState('over'); E.setNewBest(o === 'overw'); E.emit('over'); };
+  const box = document.getElementById('sfx');
+  let combo = 0;
+  for(const n of SFX_LIST){ const b = document.createElement('button'); b.textContent = n; b.onclick = async () => { const E = await live(); await ctx.resume(); E.sfx[n](n === 'combo' ? ++combo : 1); }; box.appendChild(b); }
+  document.getElementById('render').onclick = () => renderAll(false).catch(e => log('ERROR ' + e));
+})();
+</script>
+</body>
+</html>

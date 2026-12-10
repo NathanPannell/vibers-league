@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>VBL materials gallery</title>
+<style>
+  html,body{margin:0;height:100%;background:#2b2220;overflow:hidden;font-family:system-ui,-apple-system,Segoe UI,sans-serif}
+  canvas{display:block;width:100vw;height:100vh;height:100dvh}
+  nav{position:fixed;left:6px;bottom:6px;display:flex;gap:4px;flex-wrap:wrap;max-width:96vw;z-index:2}
+  nav a{background:#efe5d0;color:#2b2220;border-radius:8px;padding:5px 8px;font:600 12px system-ui;text-decoration:none;box-shadow:0 2px 0 rgba(0,0,0,.3)}
+  nav a.on{background:#2b2220;color:#efe5d0}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<nav id="nav"></nav>
+<!-- Shim: the globals the game template gives a pack (ctx, W, H, U, CX, CY, t, THEME, on). -->
+<script>
+const Q = new URLSearchParams(location.search);
+const cv = document.getElementById('c'), ctx = cv.getContext('2d');
+let W, H, U, CX, CY, t = 0;
+const THEME = { bg: '#2b2220', fg: '#ffffff', accent: '#ffd34d', players: ['#77ccff', '#ff8ad8', '#7fffb0', '#ffb347'] };
+const hooks = {}; const on = (k, f) => (hooks[k] = hooks[k] || []).push(f);
+function resize(){
+  const dpr = Math.min(devicePixelRatio || 1, 2);
+  W = innerWidth; H = innerHeight; cv.width = W * dpr; cv.height = H * dpr;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  U = Math.min(W / 80, H / 100); CX = W / 2; CY = H / 2;
+}
+addEventListener('resize', resize); resize();
+</script>
+<script src="../code/materials.js"></script>
+<script>
+// ------------------------------------------------------------------ gallery
+const VIEW = Q.get('view') || 'live', ONLY = Q.get('style') || 'jelly', NAV = Q.get('nav') !== '0';
+const nav = document.getElementById('nav');
+if (!NAV) nav.style.display = 'none';
+const links = [['live', 'view=live'], ['anims', 'view=anims'], ['presets', 'view=presets'], ['secondary', 'view=secondary'], ['backdrops', 'view=backdrops'], ['posts', 'view=posts'],
+  ...MAT.headline.map(s => ['scene:' + s, 'view=scene&style=' + s])];
+nav.innerHTML = links.map(([l, q]) => `<a href="?${q}" class="${location.search.includes(q) || (!location.search && l === 'live') ? 'on' : ''}">${l}</a>`).join('');
+
+const perf = {};
+function timed(label, f){ const t0 = performance.now(); f(); const d = performance.now() - t0; const p = perf[label] || (perf[label] = { sum: 0, n: 0, max: 0 }); if (p.n > 20) { p.sum += d; p.max = Math.max(p.max, d); } p.n++; }
+window.__perf = () => Object.fromEntries(Object.entries(perf).map(([k, p]) => [k, +(p.sum / Math.max(1, p.n - 21)).toFixed(3)]));
+
+function grid(n, colsWide){
+  const cols = W < 600 ? 2 : (colsWide || (n > 9 ? 4 : n > 4 ? 4 : n)), rows = Math.ceil(n / cols), bot = NAV ? 34 : 0;
+  const cw = W / cols, ch = (H - bot) / rows;
+  return Array.from({ length: n }, (_, i) => ({ x: (i % cols) * cw, y: Math.floor(i / cols) * ch, w: cw, h: ch }));
+}
+function label(c, s, sub){
+  const f = Math.max(11, Math.min(15, c.w / 16));
+  ctx.font = `800 ${f}px system-ui,Segoe UI,sans-serif`; const tw = ctx.measureText(s).width;
+  ctx.fillStyle = 'rgba(43,34,32,.86)'; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(c.x + 6, c.y + 6, tw + 14, f + 10, 5) : ctx.rect(c.x + 6, c.y + 6, tw + 14, f + 10); ctx.fill();
+  ctx.fillStyle = '#f6ecd8'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText(s, c.x + 13, c.y + 11 + f / 2);
+  if (sub){ ctx.font = `600 ${f * 0.78}px system-ui`; const sw = ctx.measureText(sub).width; ctx.fillStyle = 'rgba(43,34,32,.7)'; ctx.fillRect(c.x + 6, c.y + c.h - f * 1.5, sw + 10, f * 1.25); ctx.fillStyle = '#f6ecd8'; ctx.fillText(sub, c.x + 11, c.y + c.h - f * 0.88); }
+}
+function clipCell(c, f){ ctx.save(); ctx.beginPath(); ctx.rect(c.x, c.y, c.w, c.h); ctx.clip(); f(); ctx.restore(); ctx.strokeStyle = 'rgba(43,34,32,.9)'; ctx.lineWidth = 2; ctx.strokeRect(c.x, c.y, c.w, c.h); }
+const tm = () => performance.now() / 1000;
+const st = (name) => MAT.style(name, { theme: false, warm: false });
+// crossing(o, key, T, period, at): true once per period when the phase passes `at`
+function crossing(o, key, T, period, at){ const p = (T % period) / period, prev = o[key] ?? p; o[key] = p; return prev < at && p >= at || (prev > p && at <= p); }
+// hop: on ground for the first 12% of the period (squashed), then a parabola; fires MAT.land / MAT.jump
+function hop(o, ground, height, period, T, phase = 0){
+  const p = (T / period + phase) % 1, prev = o._hp ?? p; o._hp = p;
+  if (prev > p) MAT.land(o, 1); if (prev < 0.12 && p >= 0.12) MAT.jump(o, 0.9);
+  const q = p < 0.12 ? 0 : (p - 0.12) / 0.88; o.y = ground - (o.r || o.h / 2) - height * 4 * q * (1 - q); return p;
+}
+
+// ---------------------------------------------------------------- live headline demos (one closure per cell, state kept inside)
+const LIVE = {
+  jelly: (() => { const A = { r: 1 }, B = { w: 1, h: 1 }; let hidden = 0;
+    return (c, s, T) => { st('jelly'); const P = MAT.colors, g = c.y + c.h * 0.84; MAT.backdrop('gingham', c);
+      A.r = s * 0.16; A.col = P.p1; A.x = c.x + c.w * 0.3; B.w = s * 0.3; B.h = s * 0.25; B.col = P.p2; B.x = c.x + c.w * 0.72 + Math.sin(T * 1.6) * c.w * 0.06; B.y = g - B.h / 2;
+      MAT.jelly(B, { face: true });
+      if (crossing(A, '_c1', T, 5, 0.8)) { MAT.splat(A.x, A.y, A.r, A.col, 'jelly', g); hidden = T + 0.9; }
+      if (T > hidden) { hop(A, g, s * 0.28, 1.1, T); MAT.jelly(A, { face: true }); }
+      if (crossing(B, '_c2', T, 2.2, 0.5)) { MAT.hit(B, 1); MAT.poke(B, B.x - B.w / 2, B.y, 1.4); }
+      MAT.fx(c); }; })(),
+  slime: (() => { const A = {}, B = {}, C = {};
+    return (c, s, T) => { st('slime'); const P = MAT.colors, g = c.y + c.h * 0.86; MAT.backdrop('tiles', c);
+      const d = s * (0.3 + 0.42 * (0.5 + 0.5 * Math.sin(T * 0.9))), cx = c.x + c.w * 0.42;
+      A.r = s * 0.15; A.col = P.p1; A.x = cx - d / 2; A.y = g - A.r; B.r = s * 0.12; B.col = P.p1; B.x = cx + d / 2; B.y = g - B.r;
+      MAT.goo(A, B, P.p1); MAT.slime(A, { face: true }); MAT.slime(B);
+      C.r = s * 0.08; C.col = P.p2; C.x = c.x + c.w * 0.82; C.ground = g; hop(C, g, s * 0.4, 1.4, T); MAT.slime(C, { face: true });
+      MAT.fx(c); }; })(),
+  glass: (() => { const O = {}, Pn = {}; let hidden = 0;
+    return (c, s, T) => { st('glass'); MAT.backdrop('stripes', c);
+      const px = c.x + c.w * 0.72, py = c.y + c.h * 0.52, pw = s * 0.34, ph = s * 0.48;
+      if (T > hidden) { MAT.pane(px, py, pw, ph, '#cfe7e2'); if (crossing(Pn, '_c', T, 3.5, 0.7)) { MAT.shatter(px, py, ph / 2, { w: pw, h: ph, tint: '#cfe7e2' }); hidden = T + 1.1; } }
+      MAT.glass(c.x + c.w * (0.3 + Math.sin(T * 0.7) * 0.1), c.y + c.h * 0.58, s * 0.19, '#d9efe9');
+      MAT.fx(c); }; })(),
+  ice: (() => { const O = {}; let hidden = 0;
+    return (c, s, T) => { st('ice'); const P = MAT.colors; MAT.backdrop('frost', c);
+      O.x = c.x + c.w * 0.5; O.y = c.y + c.h * 0.55; O.w = s * 0.42; O.h = s * 0.36; O.id = 3;
+      if (T > hidden) { MAT.ice(O); if (crossing(O, '_c', T, 0.8, 0.5)) { if (MAT.crack(O, O.x + (Math.random() - 0.5) * O.w * 0.5, O.y + (Math.random() - 0.5) * O.h * 0.5)) hidden = T + 1.2; } }
+      MAT.fx(c); }; })(),
+  chrome: (() => { const A = {}, B = {};
+    return (c, s, T) => { st('chrome'); const P = MAT.colors, g = c.y + c.h * 0.85; MAT.backdrop('tiles', c);
+      A.r = s * 0.17; A.col = P.p1; A.x = c.x + c.w * 0.4; hop(A, g, s * 0.18, 1.6, T);
+      B.r = s * 0.09; B.col = P.p1; B.x = A.x + Math.cos(T * 1.4) * s * 0.36; B.y = g - B.r - Math.abs(Math.sin(T * 2.8)) * s * 0.1;
+      MAT.goo(A, B, P.p1, 'chrome'); MAT.chrome(A); MAT.chrome(B);
+      if (crossing(A, '_c', T, 3, 0.4)) MAT.hit(A, 1);
+      MAT.fx(c); }; })(),
+  bubble: (() => { const Bs = [{}, {}, {}];
+    return (c, s, T) => { st('bubble'); MAT.backdrop('tiles', c);
+      Bs.forEach((b, i) => { const per = 3.2 + i * 0.7, p = ((T + i * 1.3) % per) / per; b.r = s * (0.1 + i * 0.035);
+        b.x = c.x + c.w * (0.25 + i * 0.25) + Math.sin(T * 1.3 + i) * s * 0.05; b.y = c.y + c.h * (1.05 - p * 0.95);
+        if (crossing(b, '_c', T + i * 1.3, per, 0.82)) MAT.pop(b.x, b.y, b.r);
+        if (p < 0.82) MAT.bubble(b); });
+      MAT.fx(c); }; })(),
+  clay: (() => { const A = {}, B = {};
+    return (c, s, T) => { st('clay'); const P = MAT.colors, g = c.y + c.h * 0.84; MAT.backdrop('clay', c);
+      A.r = s * 0.17; A.col = P.p1; A.x = c.x + c.w * 0.3; A.id = 1;
+      const p = T % 6; if (p < 3.4) hop(A, g, s * 0.25, 1.2, T); else A.y = g - A.r;
+      if (crossing(A, '_m1', T, 6, 3.5 / 6)) MAT.melt(A, 1.6); if (crossing(A, '_m2', T, 6, 4.9 / 6)) MAT.melt(A, -2);
+      MAT.body(A); MAT.block(c.x + c.w * 0.74, g - s * 0.13, s * 0.36, s * 0.24, P.p2);
+      B.r = s * 0.08; B.col = P.p3; B.x = c.x + c.w * 0.72; B.id = 2; hop(B, g - s * 0.25, s * 0.15, 0.8, T, 0.3); MAT.body(B);
+      MAT.fx(c); }; })(),
+  fur: (() => { const A = {}, B = {};
+    return (c, s, T) => { st('fur'); const P = MAT.colors, g = c.y + c.h * 0.84; MAT.backdrop('felt', c);
+      A.r = s * 0.17; A.col = P.p1; A.id = 1; A.x = c.x + c.w * (0.5 + 0.3 * Math.sin(T * 1.2)); hop(A, g, s * 0.12, 0.42, T);
+      B.r = s * 0.11; B.col = P.p2; B.id = 2; B.x = c.x + c.w * 0.8; B.y = g - B.r; if (crossing(B, '_b', T, 2.6, 0.5)) MAT.blink(B);
+      MAT.body(B); MAT.body(A); }; })(),
+};
+
+// ---------------------------------------------------------------- animation demos (anims view)
+const AN = {};
+function anim(name, sub, f){ AN[name] = { sub, f, o: {}, o2: {}, hid: 0 }; }
+anim('squash / stretch', 'MAT.jump / MAT.land', (c, s, T, a) => { st('jelly'); const g = c.y + c.h * 0.85; MAT.backdrop('gingham', c); const o = a.o; o.r = s * 0.17; o.col = MAT.colors.p1; o.x = c.x + c.w / 2; hop(o, g, s * 0.35, 1, T); MAT.jelly(o, { face: true }); });
+anim('wobble on hit', 'MAT.hit + MAT.poke', (c, s, T, a) => { st('jelly'); const g = c.y + c.h * 0.8, o = a.o; MAT.backdrop('gingham', c); o.w = s * 0.4; o.h = s * 0.3; o.col = MAT.colors.p2; o.x = c.x + c.w / 2; o.y = g - o.h / 2; if (crossing(o, '_c', T, 1.4, 0.3)) { MAT.hit(o, 1); MAT.poke(o, o.x - o.w / 2, o.y, 1.5); } MAT.jelly(o, { face: true }); });
+anim('splat (jelly)', 'MAT.splat(x,y,r,col)', (c, s, T, a) => { st('jelly'); const g = c.y + c.h * 0.8, o = a.o; MAT.backdrop('gingham', c); o.r = s * 0.15; o.col = MAT.colors.p1; o.x = c.x + c.w / 2; o.y = g - o.r; if (crossing(o, '_c', T, 2.6, 0.2)) { MAT.splat(o.x, o.y, o.r, o.col, 'jelly', g); a.hid = T + 1.6; } if (T > a.hid) MAT.jelly(o, { face: true }); MAT.fx(c); });
+anim('splat (clay, 8 fps)', "MAT.splat(..., 'clay')", (c, s, T, a) => { st('clay'); const g = c.y + c.h * 0.8, o = a.o; MAT.backdrop('clay', c); o.r = s * 0.15; o.col = MAT.colors.p1; o.x = c.x + c.w / 2; o.y = g - o.r; o.id = 4; if (crossing(o, '_c', T, 2.6, 0.2)) { MAT.splat(o.x, o.y, o.r, o.col, 'clay', g); a.hid = T + 1.6; } if (T > a.hid) MAT.body(o); MAT.fx(c); });
+anim('merge / split', 'MAT.goo(a, b)', (c, s, T, a) => { st('slime'); const g = c.y + c.h * 0.85, A = a.o, B = a.o2; MAT.backdrop('tiles', c); const d = s * (0.25 + 0.45 * (0.5 + 0.5 * Math.sin(T * 1.1))); A.r = s * 0.15; B.r = s * 0.13; A.col = B.col = MAT.colors.p1; A.x = c.x + c.w / 2 - d / 2; B.x = c.x + c.w / 2 + d / 2; A.y = g - A.r; B.y = g - B.r; MAT.goo(A, B); MAT.slime(A, { face: true }); MAT.slime(B); });
+anim('melt / reform', 'MAT.melt(o, 1) / (o, -1)', (c, s, T, a) => { st('slime'); const g = c.y + c.h * 0.85, o = a.o; MAT.backdrop('tiles', c); o.r = s * 0.2; o.col = MAT.colors.p2; o.x = c.x + c.w / 2; o.y = g - o.r; if (crossing(o, '_a', T, 3, 0.1)) MAT.melt(o, 1.4); if (crossing(o, '_b', T, 3, 0.6)) MAT.melt(o, -1.6); MAT.slime(o, { face: true }); MAT.fx(c); });
+anim('shatter', 'MAT.shatter(x,y,r,{w,h})', (c, s, T, a) => { st('glass'); MAT.backdrop('stripes', c); const x = c.x + c.w / 2, y = c.y + c.h * 0.52, w = s * 0.4, h = s * 0.5; if (T > a.hid) { MAT.pane(x, y, w, h, '#cfe7e2'); if (crossing(a.o, '_c', T, 2.4, 0.5)) { MAT.shatter(x, y, h / 2, { w, h, tint: '#cfe7e2' }); a.hid = T + 1.2; } } MAT.fx(c); });
+anim('crack', 'MAT.crack(o) x3 = shatter', (c, s, T, a) => { st('ice'); MAT.backdrop('frost', c); const o = a.o; o.x = c.x + c.w / 2; o.y = c.y + c.h * 0.55; o.w = s * 0.42; o.h = s * 0.36; if (T > a.hid) { MAT.ice(o); if (crossing(o, '_c', T, 0.7, 0.5) && MAT.crack(o)) a.hid = T + 1.1; } MAT.fx(c); });
+anim('pop', 'MAT.pop(x,y,r)', (c, s, T, a) => { st('bubble'); MAT.backdrop('tiles', c); const o = a.o; o.r = s * 0.2; o.x = c.x + c.w / 2; o.y = c.y + c.h * 0.52 + Math.sin(T * 2) * s * 0.03; if (crossing(o, '_c', T, 1.8, 0.7)) { MAT.pop(o.x, o.y, o.r); a.hid = T + 0.6; } if (T > a.hid) MAT.bubble(o); MAT.fx(c); });
+anim('boil (clay 8 fps)', 'redrawn 8x a second', (c, s, T, a) => { st('clay'); MAT.backdrop('clay', c); const o = a.o; o.r = s * 0.22; o.col = MAT.colors.p2; o.x = c.x + c.w / 2; o.y = c.y + c.h * 0.55; o.id = 5; MAT.body(o); });
+anim('breathe + blink', 'idle: MAT.blink(o)', (c, s, T, a) => { st('fur'); MAT.backdrop('felt', c); const o = a.o; o.r = s * 0.22; o.col = MAT.colors.p2; o.x = c.x + c.w / 2; o.y = c.y + c.h * 0.55; o.id = 2; if (crossing(o, '_c', T, 1.5, 0.5)) MAT.blink(o); MAT.body(o); });
+anim('run / wind', 'fur streams with speed', (c, s, T, a) => { st('fur'); MAT.backdrop('felt', c); const o = a.o, g = c.y + c.h * 0.8; o.r = s * 0.19; o.col = MAT.colors.p1; o.id = 1; o.x = c.x + c.w * (0.5 + 0.3 * Math.sin(T * 1.6)); hop(o, g, s * 0.08, 0.36, T); MAT.body(o); });
+
+// ---------------------------------------------------------------- secondary materials (baked textures; kept, not recommended)
+const SECONDARY = {
+  crochet(c, s){ st('crochet'); const P = MAT.colors; MAT.backdrop('granny', c);
+    MAT.crochet(c.x + c.w * 0.32, c.y + c.h * 0.52, s * 0.2, P.p1, { face: true, seed: 1 }); MAT.crochet(c.x + c.w * 0.73, c.y + c.h * 0.6, s * 0.14, P.p3, { face: true, seed: 2 }); },
+  knit(c, s){ st('knit'); const P = MAT.colors; MAT.backdrop('knit', c);
+    MAT.knit(c.x + c.w * 0.5, c.y + c.h * 0.78, c.w * 0.8, s * 0.16, P.p2, { stripe: P.p3 }); MAT.knit(c.x + c.w * 0.3, c.y + c.h * 0.42, s * 0.32, s * 0.32, P.p1); MAT.knit(c.x + c.w * 0.72, c.y + c.h * 0.45, s * 0.28, s * 0.28, P.accent, { shape: 'circle' }); },
+  paper(c, s){ st('paper'); const P = MAT.colors; MAT.backdrop('paper', c);
+    MAT.paper(c.x + c.w * 0.5, c.y + c.h * 0.85, c.w * 1.1, s * 0.3, P.p3, { shape: 'blob', seed: 4 }); MAT.paper(c.x + c.w * 0.3, c.y + c.h * 0.5, s * 0.36, s * 0.36, P.p1, { shape: 'circle', face: true, seed: 1 }); MAT.paper(c.x + c.w * 0.72, c.y + c.h * 0.42, s * 0.34, s * 0.34, P.accent, { shape: 'star', seed: 2 }); },
+  felt(c, s){ st('felt'); const P = MAT.colors; MAT.backdrop('felt', c);
+    MAT.felt(c.x + c.w * 0.32, c.y + c.h * 0.5, s * 0.38, s * 0.38, P.p1, { shape: 'circle', face: true, seed: 1 }); MAT.felt(c.x + c.w * 0.72, c.y + c.h * 0.45, s * 0.3, s * 0.36, P.p2, { shape: 'tri', seed: 2 }); },
+};
+
+// ---------------------------------------------------------------- mini game scene per preset
+const blocks = Array.from({ length: 4 }, (_, i) => ({ id: i + 1 }));
+const heroes = [{ id: 1 }, { id: 2 }];
+function scene(style, c, hud, withPost = true){
+  st(style); const P = MAT.colors, T = tm(), s = Math.min(c.w, c.h);
+  MAT.backdrop(null, c);
+  blocks.forEach((b, i) => {
+    const lane = (i * 2 + 1) / 8, sp = 0.18 + i * 0.05, yy = ((T * sp + i * 0.27) % 1.2) - 0.1;
+    MAT.block(c.x + c.w * lane, c.y + c.h * (0.08 + yy * 0.72), s * 0.2, s * 0.13, [P.p2, P.p3, P.accent, P.p2][i], b);
+  });
+  heroes.forEach((p, i) => { p.r = s * (i ? 0.09 : 0.12); p.col = i ? P.p3 : P.p1; p.x = c.x + c.w * (0.35 + i * 0.32) + Math.sin(T * (1.3 + i)) * c.w * 0.08; hop(p, c.y + c.h * 0.86, s * 0.08, 0.7 + i * 0.2, T); MAT.body(p); });
+  MAT.fx(c);
+  if (hud){
+    MAT.hud();
+    ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = `800 ${Math.max(18, U * 6)}px system-ui,Segoe UI,sans-serif`; ctx.fillText(String(Math.floor(T * 3) % 1000), CX, Math.max(30, U * 7));
+    ctx.font = `600 ${Math.max(12, U * 2.6)}px system-ui`; ctx.textAlign = 'left'; ctx.fillStyle = 'rgba(255,255,255,.6)'; ctx.fillText('BEST 41', 14, 24);
+  }
+  if (withPost) MAT.post(null, c);
+}
+
+const stressObjs = []; let lastRaf = 0;
+function frame(){
+  const T0 = performance.now(), T = tm();
+  ctx.fillStyle = '#2b2220'; ctx.fillRect(0, 0, W, H);
+  if (VIEW === 'live'){
+    const names = Object.keys(LIVE), cells = grid(names.length);
+    names.forEach((n, i) => { const c = cells[i]; clipCell(c, () => timed(n, () => LIVE[n](c, Math.min(c.w, c.h * 1.1), T))); label(c, n); });
+  } else if (VIEW === 'anims'){
+    const names = Object.keys(AN), cells = grid(names.length);
+    names.forEach((n, i) => { const c = cells[i], a = AN[n]; clipCell(c, () => timed(n, () => a.f(c, Math.min(c.w, c.h * 1.1), T, a))); label(c, n, a.sub); });
+  } else if (VIEW === 'presets'){
+    const cells = grid(MAT.headline.length);
+    MAT.headline.forEach((n, i) => { const c = cells[i]; clipCell(c, () => timed(n, () => scene(n, c))); label(c, 'style: ' + n); });
+  } else if (VIEW === 'secondary'){
+    const names = Object.keys(SECONDARY), cells = grid(names.length + 1);
+    names.forEach((n, i) => { const c = cells[i]; clipCell(c, () => timed(n, () => SECONDARY[n](c, Math.min(c.w, c.h * 1.1)))); label(c, n + ' (secondary)'); });
+    const c = cells[names.length]; clipCell(c, () => scene('riso', c)); label(c, 'riso post (secondary)');
+  } else if (VIEW === 'backdrops'){
+    const list = [['gingham', 'jelly'], ['tiles', 'slime'], ['stripes', 'glass'], ['frost', 'ice'], ['tiles', 'chrome'], ['tiles', 'bubble'], ['clay', 'clay'], ['felt', 'fur'], ['granny', 'crochet'], ['knit', 'knit'], ['paper', 'paper'], ['paperscape', 'paper']];
+    const cells = grid(list.length);
+    list.forEach(([b, s], i) => { const c = cells[i]; clipCell(c, () => timed(b + '/' + s, () => { st(s); MAT.backdrop(b, c); })); label(c, b + ' (' + s + ')'); });
+  } else if (VIEW === 'posts'){
+    const list = ['none', 'grain', 'paper', 'riso'], cells = grid(list.length);
+    list.forEach((p, i) => { const c = cells[i]; clipCell(c, () => timed('post:' + p, () => { scene('jelly', c, false, false); MAT.post(p, c); })); label(c, 'post: ' + p); });
+  } else if (VIEW === 'stress'){                 // ?view=stress&kind=jelly&n=20&style=jelly
+    const K = Q.get('kind') || 'jelly', N = +(Q.get('n') || 20); st(ONLY); const P = MAT.colors;
+    timed('stress:' + K + 'x' + N, () => {
+      MAT.backdrop();
+      for (let i = 0; i < N; i++){
+        const o = stressObjs[i] || (stressObjs[i] = { id: i + 1 }), r = Math.min(W, H) * 0.06; o.r = r; o.col = [P.p1, P.p2, P.p3][i % 3];
+        o.x = W * ((i % 5) + 0.5) / 5 + Math.sin(T * 2 + i) * 12; o.y = H * (Math.floor(i / 5) + 0.6) / Math.ceil(N / 5) * 0.9;
+        if (['jelly', 'slime', 'chrome', 'bubble'].includes(K)) MAT[K](o, { face: true, refract: Q.get('refract') !== '0' });
+        else if (K === 'ice') { o.w = r * 2.2; o.h = r * 1.8; MAT.ice(o); }
+        else if (K === 'glass') MAT.glass(o.x, o.y, r);
+        else if (K === 'knit' || K === 'paper' || K === 'felt') MAT[K](o.x, o.y, r * 2.4, r * 1.6, o.col);
+        else MAT.body(o, { as: K });
+      }
+      MAT.fx(); MAT.post();
+    });
+    const now = performance.now(); if (lastRaf){ const p = perf.raf || (perf.raf = { sum: 0, n: 0, max: 0 }); if (p.n > 20){ p.sum += now - lastRaf; p.max = Math.max(p.max, now - lastRaf); } p.n++; } lastRaf = now;
+  } else if (VIEW === 'scene'){
+    timed('scene:' + ONLY, () => scene(ONLY, { x: 0, y: 0, w: W, h: H }, true));
+  }
+  const fd = performance.now() - T0, pf = perf.frame || (perf.frame = { sum: 0, n: 0, max: 0 }); if (pf.n > 20) { pf.sum += fd; pf.max = Math.max(pf.max, fd); } pf.n++;
+  if (VIEW !== 'none') requestAnimationFrame(frame);
+}
+if (VIEW !== 'none') requestAnimationFrame(frame);
+
+// ---------------------------------------------------------------- benchmarks (run each in a fresh page: ?view=none)
+// bench(kind, n): ms per draw call at phone-ish size, simulation time advanced 1/60 s per call. flush=true adds a 1px readback (GPU time).
+window.bench = (kind, n = 200, flush = false) => {
+  st({ fur: 'fur', clay: 'clay', ice: 'ice', glass: 'glass', slime: 'slime', chrome: 'chrome', bubble: 'bubble' }[kind] || 'jelly');
+  const r = 24, P = MAT.colors, o = { x: 120, y: 200, r, col: P.p1, id: 1 }, base = 500;
+  const runs = {
+    jelly: i => { o.x = 120 + Math.sin(i * 0.2) * 20; MAT.jelly(o, { face: true }); }, slime: i => { o.x = 120 + Math.sin(i * 0.2) * 20; MAT.slime(o, { face: true }); },
+    chrome: i => { o.x = 120 + Math.sin(i * 0.2) * 20; MAT.chrome(o); }, bubble: i => { o.y = 200 - i; MAT.bubble(o); },
+    ice: () => { o.w = 56; o.h = 46; MAT.ice(o); }, glass: () => MAT.glass(120, 200, r), pane: () => MAT.pane(120, 200, 80, 100),
+    clay: i => { o.x = 120 + i % 5; MAT.body(o, { as: 'clay' }); }, fur: i => { o.x = 120 + Math.sin(i * 0.2) * 20; MAT.body(o, { as: 'fur' }); },
+    backdrop: () => MAT.backdrop(), 'post:grain': () => MAT.post('grain'), 'post:riso': () => MAT.post('riso'),
+  };
+  const f = runs[kind]; for (let i = 0; i < 5; i++) { MAT.setClock(base + i / 60); f(i); }
+  if (flush) ctx.getImageData(0, 0, 1, 1);
+  const t0 = performance.now(); for (let i = 0; i < n; i++) { MAT.setClock(base + 0.1 + i / 60); f(i); }
+  if (flush) ctx.getImageData(0, 0, 1, 1);
+  MAT.setClock(null);
+  return +((performance.now() - t0) / n).toFixed(4);
+};
+// benchAnim(name): real-time cost per frame of one instance vs baking it into frames (bake ms, memory, draw ms per frame)
+const ANIMS = {
+  splat:   { dur: 2.2, w: 160, h: 110, spawn: () => MAT.splat(0, 0, 20, '#e5384a', 'jelly', 20) },
+  'splat-clay': { dur: 2.2, w: 160, h: 110, spawn: () => MAT.splat(0, 0, 20, '#d9583b', 'clay', 20) },
+  shatter: { dur: 1.3, w: 200, h: 200, spawn: () => MAT.shatter(0, 0, 25, { w: 40, h: 50 }) },
+  pop:     { dur: 0.45, w: 110, h: 110, spawn: () => MAT.pop(0, 0, 24) },
+  // per-object animations: draw the animated object every frame
+  'squash+stretch (jelly hop)': { dur: 1, w: 80, h: 110, obj: { r: 20, col: '#e5384a' }, each: (o, t) => { o.x = 0; hop(o, 50, 40, 1, t); MAT.jelly(o, { face: true, refract: false }); } },
+  'wobble (jelly hit)': { dur: 1, w: 80, h: 80, obj: { w: 40, h: 32, col: '#7cc242' }, each: (o, t, i) => { o.x = 0; o.y = 0; MAT.jelly(o, { refract: false }); if (i === 1) MAT.hit(o, 1); } },
+  'melt (slime)': { dur: 1, w: 120, h: 80, obj: { r: 22, col: '#8ccf3f' }, each: (o, t, i) => { o.x = 0; o.y = 10; if (i === 0) MAT.melt(o, 1); MAT.slime(o, { face: true, drip: false }); } },
+  'crack (ice)': { dur: 0.5, w: 90, h: 80, obj: { w: 56, h: 46, id: 2 }, each: (o, t, i) => { o.x = 0; o.y = 0; if (i === 0) MAT.crack(o, 0, 0, 99); MAT.ice(o); } },
+  'boil (clay)': { dur: 0.375, w: 70, h: 80, obj: { r: 22, col: '#d9583b', id: 3 }, each: (o) => { o.x = 0; o.y = 0; MAT.body(o, { as: 'clay' }); } },
+  'blink+breathe (fur)': { dur: 3.7, w: 90, h: 90, obj: { r: 24, col: '#ef6a4f', id: 1 }, each: (o) => { o.x = 0; o.y = 0; MAT.body(o, { as: 'fur' }); } },
+  'merge/split (goo)': { dur: 2, w: 160, h: 80, obj: { r: 18, col: '#8ccf3f' }, each: (o, t) => { const d = 30 + 40 * (0.5 + 0.5 * Math.sin(t * Math.PI)); o.b = o.b || { r: 15, col: '#8ccf3f' }; o.x = -d / 2; o.y = 10; o.b.x = d / 2; o.b.y = 13; MAT.goo(o, o.b); MAT.slime(o, { drip: false }); MAT.slime(o.b, { drip: false }); } },
+};
+window.benchAnim = (name) => {
+  const A = ANIMS[name], fps = 30, frames = Math.max(1, Math.round(A.dur * fps));
+  // (a) real time: draw it at its true position on the main canvas, advancing the clock 1/60 s per frame
+  const rtFrames = Math.round(A.dur * 60); let rt = 0; const base = 800;
+  ctx.save(); ctx.translate(150, 300);
+  const o = A.obj ? JSON.parse(JSON.stringify(A.obj)) : null;
+  MAT.setClock(base); if (A.spawn) A.spawn();
+  for (let i = 0; i < rtFrames; i++) { MAT.setClock(base + i / 60); const t0 = performance.now(); if (A.each) A.each(o, i / 60, i); MAT.fx(); rt += performance.now() - t0; }
+  ctx.restore(); MAT.setClock(null);
+  // (b) baked at 30 fps into sprite frames
+  const o2 = A.obj ? JSON.parse(JSON.stringify(A.obj)) : null;
+  const clip = MAT.bake(A.w, A.h, frames, fps, (t, i) => { if (A.spawn && i === 0) A.spawn(); if (A.each) A.each(o2, t, i); });
+  let dr = 0; for (let k = 0; k < 4; k++) for (let i = 0; i < frames; i++) { const t0 = performance.now(); clip.draw(150, 300, i / fps); dr += performance.now() - t0; }
+  return { name, realtimeMsPerFrame: +(rt / rtFrames).toFixed(4), bakeMs: +clip.ms.toFixed(1), frames, kb: Math.round(clip.bytes / 1024), drawMsPerFrame: +(dr / (frames * 4)).toFixed(4) };
+};
+window.ANIM_NAMES = Object.keys(ANIMS);
+</script>
+</body>
+</html>

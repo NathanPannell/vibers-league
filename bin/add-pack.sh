@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Insert a feature pack into the game in the current folder (run from ../game).
-# Usage: ../vibers-league/bin/add-pack.sh online|leaderboard
+# Usage: ../vibers-league/bin/add-pack.sh online|leaderboard|ghosts|materials|audio
 set -euo pipefail
-pack="${1:?usage: add-pack.sh online|leaderboard}"
+pack="${1:?usage: add-pack.sh online|leaderboard|ghosts|materials|audio}"
 kit="$(cd "$(dirname "$0")/.." && pwd)"
 src="$kit/.claude/skills/vbl/packs/code/$pack.js"
 [ -f "$src" ] || { echo "STOP: no pack $pack"; exit 1; }

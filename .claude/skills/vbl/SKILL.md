@@ -48,6 +48,8 @@ Read `packs/README.md` before using one: what each needs at the bell, how long i
 - Built into the template: share card and juice (`hitstop`, `flash`, `squash`, `music`): [packs/06-07-share-and-juice.md](packs/06-07-share-and-juice.md).
 - Online 1v1 by link: `../vibers-league/bin/add-pack.sh online` from the game folder, nothing to create: [packs/01-online.md](packs/01-online.md). The GAME section must use `rng()` for shared randomness and skip `p.remote` players.
 - Global leaderboard: `../vibers-league/bin/pack-leaderboard.sh` from the game folder, creates the Neon database after the bell (15 s): [packs/03-leaderboard.md](packs/03-leaderboard.md).
+- **Ghosts (the room pack):** `../vibers-league/bin/pack-ghosts.sh`: replays of others' runs on the same course, death markers, live players with name tags, a LIVE board, and a projector view at `?screen=1`. GAME must define `ghostPos(p)` and `toScreen(x, y)`: [packs/02-ghosts.md](packs/02-ghosts.md). Load-test with `node ../vibers-league/bin/ghost-load.mjs <url> 50 60`, then wipe rows with `bin/neon-sql.sh`.
+- **Look and sound:** delegate to the `vbl-art-director` and `vbl-sound-designer` agents (kit `.claude/agents/`), which use the `materials` and `audio` packs: [packs/art/README.md](packs/art/README.md), [packs/audio/README.md](packs/audio/README.md). Brief them with a concrete material and mood, never "make it look nice".
 
 ## After
 
