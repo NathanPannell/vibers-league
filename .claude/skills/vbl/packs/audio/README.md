@@ -1,6 +1,6 @@
 # Audio pack: music that sounds like game music, sfx with weight
 
-`packs/code/audio.js` upgrades the template's `sfx` and `music` **in place**: every existing call (`sfx.point()`, `sfx.boom()`, `music.start()`, `tone()`) keeps working and now goes through a mixed bus, and the music becomes a real song engine with 5 synth styles plus an opt-in sampled one. Pure Web Audio, no library, no files needed: 54 KB of source, about 17 KB gzipped.
+`packs/code/audio.js` upgrades the template's `sfx` and `music` **in place**: every existing call (`sfx.point()`, `sfx.boom()`, `music.start()`, `tone()`) keeps working and now goes through a mixed bus, and the music becomes a real song engine: hand-written styles plus a **seeded composer** that writes a whole ~3-minute song with an arrangement on demand (`THEME.sound = 'boss-42'`). Pure Web Audio, no library, no files needed (the sampled `lofiS` streams ~460 KB from CDNs): 79 KB of source, 25 KB gzipped.
 
 Add it from the game folder:
 
@@ -11,8 +11,9 @@ Add it from the game folder:
 Then pick a style in `THEME` (read when music starts) or in code:
 
 ```js
-const THEME = { ..., music: true, sound: 'lofi' };   // chase (default) | lofi | chip | toon | boss | lofiS (sampled, CDN)
-AUD.style('boss');                                    // any time; switches at the next bar
+const THEME = { ..., music: true, sound: 'boss-42' }; // a composed 3-minute song: base 'boss' | 'chase' | 'lofiS', any seed
+// or a short hand-written loop: 'chase' (default) | 'boss' | 'lofiS' (sampled, CDN); 'chip', 'toon', 'lofi' are secondary
+AUD.style('chase-7');                                 // any time; switches at the next bar
 ```
 
 That's all the wiring a game needs: the template already calls `sfx.start()`, `music.start()` on start, `sfx.level()` on level up, `sfx.boom()` on death and `music.stop()` on game over. The pack adds an `on('over')` hook that plays the win cadence (new best, or a multiplayer result) or the lose cadence.
@@ -45,7 +46,9 @@ Tempo rises a little with level (`accel`, max +15 %). Level up plays a stinger (
 
 | Call | What |
 |---|---|
-| `AUD.style('lofi')` / `AUD.style()` | pick a style (next bar if playing) / current name |
+| `AUD.style('lofi')` / `AUD.style()` | pick a style (next bar if playing) / current name. `'<base>-<seed>'` (e.g. `'boss-42'`) composes that song first |
+| `AUD.compose({ base, seed, minutes: 3, mood, key, bpm, keyChange })` | write a whole song (see "Composed songs"); returns its data, registered as `data.name` (`'boss-42'`) |
+| `AUD.analyze(name, { level })` | `{ bars, distinct, repeats8, loopAt, map }`: section map (time, section, layers on at that level) and repetition check; `level` is a number or `t => level` |
 | `AUD.styles()` | `[{ name, title, bpm, key }]` |
 | `AUD.add('name', data)` | add a style from data (throws a readable error on a bad chord or melody token) |
 | `AUD.data('lofi')` | the raw data of a style, to copy as a starting point |
@@ -63,6 +66,69 @@ Tempo rises a little with level (`accel`, max +15 %). Level up plays a stinger (
 | `sfx.press(i) point(n) hurt() boom() start() level()` | the template's six, now layered |
 | `sfx.coin() combo(n) whoosh() land() pop() jump() shoot() power() click() win() lose()` | extras. `combo(n)` climbs the scale with n and sparkles every 5th |
 | `AUD.at(t)`, `AUD.render({...})` | for the offline render harness only |
+
+## Composed songs (`AUD.compose`)
+
+The hand-written styles are 8-bar sections that loop every 40–100 s. For a game that runs for minutes, compose a song instead:
+
+```js
+THEME.sound = 'boss-42';                                        // same as AUD.compose({ base: 'boss', seed: 42 }), composed at load
+AUD.compose({ base: 'lofiS', seed: 7, minutes: 3, mood: 'sad' }); // → style data named 'lofiS-7'; then AUD.style('lofiS-7')
+```
+
+- **Deterministic:** the same base and seed always write the same song (composing takes 5–20 ms). Change the seed to get a different song in the same sound. Options: `minutes` (default 3), `mood` (`tense` chase default, `epic` boss default, `chill` lofiS default, `happy`, `sad`), `key` (default: the base key moved by 0, ±2 or ±3 semitones), `bpm` (default: a range per base: chase 126–136, boss 146–156, lofiS 76–86), `keyChange` (default: 60 % of seeds).
+- **Bases:** `boss`, `chase`, `lofiS` (the liked sounds; `lofi` uses lofiS's patterns with the synth instruments). Instruments, kit, mix and tempo feel come from the base style; harmony, melody, patterns and arrangement are written by the composer.
+- **Arrangement:** intro → A → build → B (chorus) → breakdown → A' → bridge C → B' → outro, then it loops back to A (the intro plays once, the outro ends on the dominant so the loop lands). Section lengths (4, 8 or 16 bars) are fitted to `minutes`.
+- **Layers by section, on top of level:** intro = pad and light drums (no bass, no lead); A = no second pad; build = snare roll building over 4 bars, pedal bass, no lead, 16th snare roll into a crash; B = everything, hype allowed; breakdown = half-time drums, long bass notes, no arp, augmented melody, -1 dB; A' = ride instead of hats, new arp; C = new chords, often **up a whole step** (`key+2`), ride or busier drums; B' = `big` (hype drums, lead doubled, +0.4 dB) in the new key; outro = no lead, thinning drums. Level still gates layers as usual (composed songs use L1 pad+bass+drums, L2 +arp+lead, L4 hype), so the game's own intensity curve still works.
+- **Melody:** two motifs (a busier one for verses, a longer-note one for the chorus). Sections develop them: transposition and sequence (C climbs a step per phrase), inversion (A' and the answers), rhythmic variation (displacement, splitting long notes, merging notes, augmentation in the breakdown), call and response (in B the chorus motif calls and the verse motif answers). Strong beats snap to chord tones; leaps wider than a sixth fold back by an octave; chromatic chords (the major V in minor) raise the melody's 7th automatically.
+- **Chords:** four different 4-bar progressions per song from a mood bank (8 per mood); every repeat varies one chord (relative substitution) and the phrase endings (a split bar into the dominant, or home).
+- **Drums:** per section groove (main, alt, ride, half-time, build), a different fill per section and a mini fill at the end of the first half of 16-bar sections.
+
+### Measured (2026-12-09, seed 1, level ramp like the template: +1 level every 15 s up to 5)
+
+| Song | Key, tempo | Bars (distinct) | Back-to-back identical 8-bar blocks | Loops at | Peak / RMS | Crest | >4 kHz / >8 kHz | Knee |
+|---|---|---|---|---|---|---|---|---|
+| `boss-1` → `renders/long_boss.wav` | D minor, 155 bpm, key change | 116 (101, 87 %) | 0 | 2:52 | -3.5 / -19.1 | 15.6 dB | 2.5 % / 0.65 % | 0.001 % |
+| `lofiS-1` → `renders/long_lofiS.wav` | D major, 78 bpm, key change | 60 (55, 92 %) | 0 | 3:05 | -1.8 / -17.9 | 16.1 dB | 3.2 % / 0.21 % | 0.085 % |
+| `chase-1` → `renders/long_chase.wav` | A minor, 133 bpm, key change | 100 (94, 94 %) | 0 | 2:48 | -1.6 / -16.7 | 15.1 dB | 3.4 % / 1.69 % | 0.105 % |
+
+Seeds 1, 2, 3 and 42 of each base all have 0 back-to-back identical 8-bar blocks (at level 5 and with the ramp) and 87–98 % distinct bars. Distinct = bars whose chords, every pattern slice, melody notes and fill differ from every other bar in the pass.
+
+Section maps (time, section, bars, level at that point, RMS of the section, layers playing):
+
+```
+long_boss (boss-1)                                long_chase (chase-1)
+0:00 intro      8  L1 -28.0 pad+drums(toms)       0:00 intro      4  L1 -28.0 pad+drums
+0:12 A         16  L1 -19.3 pad+bass+drums        0:07 A         16  L1 -17.8 pad+bass+drums
+0:36 build      4  L3 -20.1 +arp                  0:35 build      4  L3 -17.6 +arp
+0:42 B         16  L3 -17.2 +lead                 0:42 B         16  L3 -15.6 +lead
+1:06 breakdown 16  L5 -23.2 no arp, half-time     1:09 breakdown  8  L5 -19.5 no arp, half-time
+1:29 A'        16  L5 -19.3 all, ride             1:22 A'        16  L5 -17.1 all, ride
+1:53 bridge C  16  L5 -18.7 all, ride, HYPE key+2 1:48 bridge C  16  L5 -15.8 all, HYPE key+2
+2:16 B'        16  L5 -16.7 all, HYPE key+2       2:14 B'        16  L5 -15.2 all, HYPE key+2
+2:39 outro      8  L5 -21.1 no lead               2:41 outro      4  L5 -17.6 no lead
+2:51 A (loop)                                     2:47 A (loop)
+
+long_lofiS (lofiS-1)
+0:00 intro      4  L1 -26.4 pad+drums
+0:12 A          8  L1 -19.4 pad+bass+drums
+0:36 build      4  L3 -17.4 +strings +arp
+0:49 B          8  L4 -16.2 +vibes lead, HYPE
+1:13 breakdown  8  L5 -21.1 no arp, half-time
+1:38 A'         8  L5 -18.6 all, ride
+2:03 bridge C   8  L5 -16.1 all, HYPE key+2
+2:27 B'         8  L5 -16.1 all, HYPE key+2
+2:52 outro      4  L5 -19.6 no lead, no strings
+3:04 A (loop)
+```
+
+The quiet intro (-26 to -28 dBFS) is level 1 with the bass and lead held back; the breakdowns sit 3–5 dB under the choruses, B' is the loudest section. Rendering is offline and scheduled 8 s at a time (`OfflineAudioContext.suspend`), so a 3-minute song renders in 40–80 s.
+
+### Day-of workflow (measured)
+
+1. Pick a base from the brief (`boss` fight/epic, `chase` runner/tense/sci-fi, `lofiS` calm/cozy) and set `THEME.sound = '<base>-<seed>'` (any seed; try 2–3 if the first doesn't fit).
+2. Check it: `node render.mjs --compose boss:42 --secs 60` renders the first minute with the level ramp and prints peak, RMS, HF share, the section map and the repetition check. Measured: **11.7 s wall time** for chase (compose 12 ms, render 10.8 s); listen to `renders/compose_boss-42.wav`.
+3. Done: the whole loop (edit one line, render, listen to a minute) takes 2–3 minutes, under the 5-minute budget. The full 3-minute render (`--compose boss:42`) takes 40–80 s if you want to hear the whole arrangement.
 
 ## Writing a style (a song is data)
 
@@ -101,14 +167,14 @@ Pads are voice-led automatically: each chord takes the inversion inside `range` 
 
 | Style | Brief it fits | Key / tempo | Form (8-bar sections) | Signature |
 |---|---|---|---|---|
-| `chip` | arcade, platformer, anything cheerful | E major, 148 bpm | A B A C(breakdown) B | pulse-wave offbeat stabs, octave-bounce bass, I–V–vi–iii–IV canon, 16th hats in B |
-| `lofi` | cozy, puzzle, cooking, garden, calm | F major, 80 bpm, swung | A B A C | FM electric piano 9th chords, kalimba, tape wobble, vinyl crackle, boom-bap |
+| `chip` *(secondary)* | arcade, platformer, anything cheerful | E major, 148 bpm | A B A C(breakdown) B | pulse-wave offbeat stabs, octave-bounce bass, I–V–vi–iii–IV canon, 16th hats in B |
+| `lofi` *(prefer lofiS)* | cozy, puzzle, cooking, garden, calm | F major, 80 bpm, swung | A B A C | FM electric piano 9th chords, kalimba, tape wobble, vinyl crackle, boom-bap |
 | `chase` | runner, escape, stealth, sci-fi, night city | A minor, 132 bpm | A A2 B C B | four-on-the-floor, rolling 16th saw bass, i–VI–VII–V(major), dotted-8th delay lead |
-| `toon` | silly, animals, physics toys, kids | F major, 116 bpm, shuffle | A B A C | marimba melody, oom-pah bass on 1 and 3 with marimba chords on 2 and 4, woodblock |
+| `toon` *(secondary)* | silly, animals, physics toys, kids | F major, 116 bpm, shuffle | A B A C | marimba melody, oom-pah bass on 1 and 3 with marimba chords on 2 and 4, woodblock |
 | `boss` | boss fight, survival, final level, epic | D minor, 152 bpm | A B C B | galloping bass, string ostinato, tom fills, heroic lead doubled an octave down at L5 |
-| `lofiS` | as lofi, when "real instruments" matter and the venue has data | as lofi | as lofi | sampled electric piano + string pad (FluidR3_GM) and a LinnDrum LM-2 kit from CDNs; synth fallback (see "Sampled instruments") |
+| `lofiS` | as lofi; preferred over lofi | as lofi | as lofi | sampled electric piano, string pad, upright bass and vibraphone lead (FluidR3_GM) and a LinnDrum LM-2 kit from CDNs; synth fallback (see "Sampled instruments") |
 
-`chase` is the default when `THEME.sound` is unset. In round 2 the user liked `chase` and `lofi` best ("balanced"); `chip`, `toon` and `boss` were "loud and aggressive" and were rebalanced (below).
+`chase` is the default when `THEME.sound` is unset. User verdicts so far: `chase` liked, `boss` good (after the round-2 rebalance), `lofiS` clearly better than synth `lofi`. **`chip` and `toon` are secondary**: they stay in the code for a brief that really needs them, but never pick them by default; for a whole game prefer a composed song from `boss`, `chase` or `lofiS`.
 
 Renders (written by `node render.mjs`, 44.1 kHz 16-bit WAV in `renders/`):
 
@@ -116,9 +182,10 @@ Renders (written by `node render.mjs`, 44.1 kHz 16-bit WAV in `renders/`):
 - `<style>_full.wav`: 20 s at level 5 starting from the form's 2nd section (hear the B material).
 - `sfx_<name>.wav`: each sfx alone (in chip's key); `mix_chip.wav`, `mix_lofi.wav`: music at level 4 with 13 sfx on top, then game over.
 - `lofi_synth_vs_sampled.wav`: 20 s of synth `lofi`, 1 s gap, then 20 s of sampled `lofiS` (same section, level 4).
-- Only `chase_full.wav`, `lofi_full.wav`, `mix_chip.wav` and `levels.json` are kept in git (`.gitignore`); re-render for the rest.
+- `long_boss.wav`, `long_lofiS.wav`, `long_chase.wav`: whole composed songs (seed 1, ~3 min plus 10 s past the loop point), saved mono 24 kHz to keep them about 9 MB each; numbers in `long.json`. `compose_<name>.wav`: the 60-second checks.
+- Only `chase_full.wav`, `lofi_full.wav`, `mix_chip.wav`, the three `long_*.wav` and `levels.json` are kept in git (`.gitignore`); re-render for the rest.
 
-## Measured levels (round 2 render, 2026-12-09)
+## Measured levels (round 3 render, 2026-12-09; all checks pass)
 
 Targets: peak < -1 dBFS everywhere; music at full intensity RMS -18 to -14 dBFS; gameplay sfx at least 3 dB above the music's median short-term (100 ms) RMS. Spectral and dynamics columns are measured on `_full` (level 5): crest = peak − RMS (higher = more dynamic); ">4 kHz" = share of energy above 4 kHz after a 4th-order high-pass (brightness/harshness); "knee" = share of samples in the soft clipper (> -4.4 dBFS, i.e. clipper drive).
 
@@ -129,7 +196,7 @@ Targets: peak < -1 dBFS everywhere; music at full intensity RMS -18 to -14 dBFS;
 | chip | -21.5 / -17.9 / -18.1 / -17.6 / -16.7 | -2.5 / -17.5 | 14.9 dB | 4.1 % | 2.1 % | 0.88 % | 0.055 % | 67 sources/s, 25 voices |
 | toon | -25.0 / -21.2 / -21.3 / -18.6 / -18.5 | -2.0 / -18.8 | 16.8 dB | 1.0 % | 0.8 % | 0.30 % | 0.247 % | 30 sources/s, 24 voices |
 | boss | -22.0 / -18.7 / -18.2 / -17.2 / -16.5 | -4.1 / -18.0 | 13.9 dB | 1.1 % | 0.7 % | 0.33 % | 0.001 % | 75 sources/s, 53 voices |
-| lofiS | -24.7 / -17.9 / -17.9 / -17.4 / -17.0 | -2.4 / -17.1 | 14.7 dB | 2.4 % | 1.8 % | 0.14 % | 0.031 % | 21 sources/s, 37 voices |
+| lofiS (sampled bass + vibes) | -24.0 / -19.7 / -18.9 / -19.2 / -17.3 | -2.1 / -17.0 | 14.8 dB | 2.8 % | 2.1 % | 0.17 % | 0.148 % | 18 sources/s, 34 voices |
 
 Before the round-2 rebalance (same metrics): chip RMS -17.1, crest 15.1 dB, >4 kHz 4.6 %, >8 kHz 2.84 %; toon -18.0, 16.5 dB, 3.0 %, 2.22 %, knee 0.43 %; boss -16.0 (L5 -14.6, loudest), 13.4 dB (most compressed), 1.4 %, 0.92 %.
 
@@ -152,13 +219,13 @@ SFX were measured against `chase` at level 4 (the default). Numbers move by abou
 
 ## Sampled instruments (opt-in: `lofiS`)
 
-`THEME.sound = 'lofiS'` (or `AUD.style('lofiS')`) swaps lofi's FM piano for a sampled **electric piano** and adds a sampled **string pad**, both from FluidR3_GM, and a sampled **LinnDrum LM-2** kit. No library: plain `fetch` + `decodeAudioData`, only a few notes per instrument (C and F# every octave, pitch-shifted by at most 3 semitones), so the download stays small.
+`THEME.sound = 'lofiS'` (or `AUD.style('lofiS')`, or a composed `'lofiS-<seed>'`) swaps lofi's FM piano for a sampled **electric piano** and adds a sampled **string pad**, **upright bass** (`acoustic_bass`) and **vibraphone** lead, all from FluidR3_GM, and a sampled **LinnDrum LM-2** kit (with its ride for composed songs). No library: plain `fetch` + `decodeAudioData`, only a few notes per instrument (C and F# every octave, pitch-shifted by at most 3 semitones), so the download stays small.
 
 - **Loading:** if `THEME.sound` names a sampled style, the files start downloading at page load (title screen, no AudioContext needed) and are decoded right after the first tap. Until a note's sample is decoded, or if the CDN fails, that note plays on the synth voice it replaces (`fb`), so the music never waits and never goes silent. Tested: with both CDNs pointed at a dead host the game played the synth fallback with no errors.
-- **Download size (measured):** electric piano 4 files, 77 KB; strings 4 files, 100 KB; LM-2 drums 11 files (m4a), 74 KB. **Total 251 KB per player**, ≈12.5 MB for 50 phones on the venue network. Gzip doesn't help (already compressed). Both CDNs send `Access-Control-Allow-Origin: *`; gleitz.github.io sends `Cache-Control: max-age=600`.
-- **Time to first sampled note:** cold load (new browser profile, desktop broadband): all 19 files fetched in 32 ms and decoded in 48 ms. On 4G at 5–10 Mbit/s, 251 KB is roughly 0.2–0.4 s plus latency (an estimate, not measured on a phone). Because downloading starts on the title screen, the first notes are usually sampled already; otherwise the first bar or two use the synth.
-- **Comparison (`renders/lofi_synth_vs_sampled.wav`, level 4):** synth peak -3.3 / RMS -17.2 dBFS, >4 kHz 0.3 %; sampled peak -2.7 / RMS -17.8 dBFS, >4 kHz 0.6 % (real hats and cymbals). GM samples peak near -22 dBFS, hence `gain: 16` (EP) and `gain: 7` (strings) in the data.
-- **Licences:** FluidR3_GM is by Frank Wen and MIT-licensed upstream; the per-note MP3 rendering by Benjamin Gleitzman (github.com/gleitz/midi-js-soundfonts) states "Released under Creative Commons Attribution 3.0 license". Treat it as **CC BY 3.0** and show the credit: `AUD.credit()` returns *"Samples: FluidR3_GM (Frank Wen) via midi-js-soundfonts by Benjamin Gleitzman, CC BY 3.0; LinnDrum LM-2 via smpldsnds/drum-machines"* (put it on the title screen). The LM-2 kit comes from github.com/smpldsnds/drum-machines, whose README says only "A collection of public domain samples of different drum machines"; no licence file or original source is given (**unverified provenance**). If that matters for the event, delete `samples` from `lofiS`'s `kit` (the synth kit then plays) and the download drops to 177 KB. Do not use MusyngKite or FatBoy (CC BY-SA 3.0) or smplr's other kits (no licence stated).
+- **Download size (measured):** electric piano 4 files, 77 KB; strings 4 files, 100 KB; upright bass 5 files (C2–C4), 76 KB; vibraphone 6 files (F#3–C6), 111 KB; LM-2 drums 12 files (m4a), 95 KB. **Total 459 KB per player** (251 KB before the bass and vibes), ≈23 MB for 50 phones on the venue network. To save 187 KB, set `inst.bass` and `inst.lead` back to `AUD.data('lofi').inst.bass` / `.lead` (the synth ones). Gzip doesn't help (already compressed). Both CDNs send `Access-Control-Allow-Origin: *`; gleitz.github.io sends `Cache-Control: max-age=600`.
+- **Time to first sampled note:** cold load (new browser profile, desktop broadband): all 31 files fetched in 31 ms and decoded in 72 ms. On 4G at 5–10 Mbit/s, 459 KB is roughly 0.4–0.8 s plus latency (an estimate, not measured on a phone). Because downloading starts on the title screen, the first notes are usually sampled already; otherwise the first bar or two use the synth.
+- **Comparison (`renders/lofi_synth_vs_sampled.wav`, level 4):** synth peak -2.4 / RMS -17.4 dBFS, >4 kHz 0.3 %; sampled peak -2.4 / RMS -17.7 dBFS, >4 kHz 0.7 % (real hats and cymbals). GM samples peak near -22 dBFS, hence `gain` in the data: EP 16, strings 7, bass 30 (low-passed at 1.2 kHz; higher gains pushed the upright's attack into the clipper), vibes 10 (low-passed at 3 kHz: at 5 kHz the vibes doubled the >4 kHz share). lofiS's `vol` went 0.6 → 0.66 to make up for the upright bass, which sustains less than the synth bass.
+- **Licences:** FluidR3_GM is by Frank Wen and MIT-licensed upstream; the per-note MP3 rendering by Benjamin Gleitzman (github.com/gleitz/midi-js-soundfonts) states "Released under Creative Commons Attribution 3.0 license". Treat it as **CC BY 3.0** and show the credit: `AUD.credit()` returns *"Samples: FluidR3_GM (Frank Wen) via midi-js-soundfonts by Benjamin Gleitzman, CC BY 3.0; LinnDrum LM-2 via smpldsnds/drum-machines"* (put it on the title screen). The LM-2 kit comes from github.com/smpldsnds/drum-machines, whose README says only "A collection of public domain samples of different drum machines"; no licence file or original source is given (**unverified provenance**). If that matters for the event, delete `samples` from `lofiS`'s `kit` (the synth kit then plays) and the download drops to 364 KB. Do not use MusyngKite or FatBoy (CC BY-SA 3.0) or smplr's other kits (no licence stated).
 - **Writing your own:** an instrument `{ type: 'sf', gm: '<GM name from gleitz names.json>', notes: ['C3', 'Gb3', ...], gain, a, d, s, r, cut, vol, fb: <synth instrument> }`; a kit `samples: { name, base, fmt: 'm4a', map: { k, s, c, h, o, y, t1, t2, t3, p, w } }`. Use flats in note names (gleitz uses `Db`, `Gb`, `Bb`). `AUD.ready()` resolves when the current style's samples are decoded; `AUD.sampleStats()` gives files, bytes, fetch and decode times.
 
 ## Other options (honest comparison)
@@ -184,6 +251,8 @@ Rule of thumb for the event: synth (this pack) or CC0 first; FluidR3 samples wit
 cd ../vibers-league/.claude/skills/vbl/packs/audio
 node render.mjs                         # all styles + sfx, ~2.5 min; prints the table; exit 1 if a check fails
 node render.mjs --style-file ../../../../../../game/aud-style.js --only spooky --no-sfx    # a game's own style, ~15 s
+node render.mjs --compose boss:42 --secs 60        # composed song, first minute: levels + section map, ~12 s
+node render.mjs --compose boss:1,lofiS:1,chase:1 --out long   # the three long_*.wav, ~3 min
 node render.mjs --serve                 # audition page: play styles live, change level, fire sfx
 ```
 
