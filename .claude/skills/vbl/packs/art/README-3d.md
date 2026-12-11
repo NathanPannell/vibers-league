@@ -152,17 +152,39 @@ Matcap materials alone read as "it rendered something in three.js". `W3.lit()` a
 
 Cost in the headless check (software GL, not a phone): about 85 draw calls, 35k triangles and 1.1 ms of JS per frame for Jelly Dash with 3 scenery tiles. Phones should run it with the GPU; auto quality drops DPR, then the post pass.
 
-**Measured 2026-12-11 (second attempt, the one that looks good): a rigged, animated clay fox in about 7 minutes.** Scripts: `examples/jelly3d/blender/fox.py` (model) and `rig.py` (rig and clips). Source file: `blender/fox.blend`.
-- **Model, ~2.5 minutes, 3 passes.** Overlapping scaled spheres (body, big head, muzzle, cheek tufts, legs, feet, arms and a 25-sphere tail curve) are joined, then fused with a voxel remesh (0.018). Then a Laplacian smooth (λ 1.2 ×12) for the soft blends, a light cloud-noise displacement (0.012) for the hand-pressed clay surface, and a decimate to ~12k triangles.
-  - Soft colour zones are painted with smoothstep masks into a byte vertex-colour layer: cream muzzle, chest and cheeks, white tail tip, dark socks and paws.
-  - The ears are subdivided cones with dark tips and pink insides. The eyes, glints, nose, smile and blush are placed by casting rays onto the head.
-  - Metaballs did NOT work: the parts floated apart. Primitives joined without remesh look like "spheres stuck together".
-- **Rig and animation, ~1.5 minutes.** 11 bones with automatic skin weights; the face parts are parented to the head bone.
-  - Clips are keyed from code: Run (12 frames: legs ±55°, arms opposite, bob, lean, tail wave), Idle (48 frames: breathe, tail wag, ear flick), Jump (a held tuck pose).
-  - Each clip is pushed to its own NLA track, then exported with `export_animation_mode='NLA_TRACKS'`.
-- **Wire and test, ~2 minutes.** `W3.body(mat, { model: 'models/fox.glb', height: 1.35, turn: Math.PI, play: 'Idle' })`. `turn: Math.PI` makes it face away from a chase camera. Then call `W3.anim(p.b, airborne ? 'Jump' : 'Run', { speed })` every frame.
-- **Rules:** judge the back view, because a chase camera mostly sees ears, back and tail. Reset pose bones to rest before a `look`, or the clips blend into a strange pose. The file is about 570 KB.
-
-**First attempt (rejected as amateur):** metaball blobs with flat colours and no rig, in about 2 minutes. It was cheap, but it looked like a vibe-coded placeholder.
+**Blender test, 2026-12-11 (not the path).** A scripted Blender fox (voxel-remeshed blockout, rig and glTF clips, about 7 minutes) and a cottage were judged amateur next to the code-built clay chef and rats from dry run 3. The scripts are in git history (commit be5277b). `W3.model` and `W3.anim` stay available for .glb files.
 - Blender can be started without clicking: `blender.exe --python start-mcp.py`, a script that enables `blender_mcp` and schedules its auto-start (`bin/blender-mcp.sh`).
+
+## Clay kit (clay3d pack): the house style for characters and props (added 2026-12-11)
+
+Characters and props are sculpted **in code** from soft primitives, the way the Rats à la Carte chef and rats were made. Each part sits on a named bone, everything merges into one mesh (one draw call), springs drive the bones, and the materials are premium PBR with a hand-made surface. No Blender, no AI generation.
+
+- **Add:** `bin/add-pack.sh clay3d` after world3d. Copy `packs/art/clay-recipes.js` into the game as `recipes.js` (load it with `<script src="recipes.js">` before the game script) and edit the recipes. Call everything inside `W3.go`, after `W3.lit()`.
+- **Iterate in the lab:** `packs/art/clay-lab.html?item=fox&look=clay&act=run&view=back`. It shows the game's own sun, shadows and grade. Screenshot, fix, repeat. Shots: `shots3d/clay-kit.png`.
+- **Build:**
+  1. `K = CLAY.kit({ look, detail })`.
+  2. `K.bone(name, parent, pivot)`.
+  3. Add parts: `K.ell(bone, [rx, ry, rz], { at, rot, col, gloss, deform, seg })`, `K.cap`, `K.cyl`, `K.cone({ round })`, `K.torus({ arc })`, `K.lathe(profile)`, `K.tube(bone, pts, r(t))`, `K.lumps`, `K.add(geometry)`.
+  4. `K.build({ size })` returns a Group.
+
+  Colours can be functions of position, giving soft painted gradients: `CLAY.mix(a, b, CLAY.ss(e0, e1, y))`.
+- **Animate:** `CLAY.act(char, 'idle' | 'run' | 'jump' | 'hit' | 'cheer' | 'sleep', { speed })`. This is procedural, springy animation for any character whose bones use the critter names: body, head, earL/R, armL/R, legL/R, tail1..4, eyeL/R (blinks), mouth. Or set targets yourself with `CLAY.pose(char, bone, { rot, pos, scl })`.
+- **In a game:**
+  - Hero: `W3.body(W3.mat.jelly(col), { node: char })` keeps the template squash, land and lean on top. Use `char.rotation.y = Math.PI` for a chase camera.
+  - Props: `CLAY.scatter(kit, [{ x, z, s }], { wind })` makes instanced, wind-swayed set dressing.
+  - Ground: `CLAY.material('velvet' | 'clay', { col })`.
+- **Looks:**
+  - `clay`: thumbprints, lumps, speckle, stop-motion boil, soft rim.
+  - `ceramic`: glaze clearcoat and speckle.
+  - `vinyl`: designer toy.
+  - `velvet`: flocked sheen, for felt grass and plush.
+  - `candy`: glossy with an inner glow, for gems.
+
+  Glossy parts (eyes, nose, gems, knobs) take `gloss: 1`.
+- **Budget:**
+  - A hero is about 15–20k triangles. A house is about 20k at detail 1 and about 12k at 0.6. Scenery kits are 0.5–3k at detail 0.55.
+  - Jelly Dash with 3 tiles of scenery is about 240k triangles and 66 draw calls.
+  - Keep the night's scene under ~300k. Lower `detail` first, then instance counts.
+- **Timing guide:** a new critter from the fox recipe is about 10 minutes (shape, colours, a lab check from front, back and in its action). A prop is 3–5 minutes.
+- **Gotcha:** never pass `undefined` as a material option; the kit drops it. A NaN uniform made every boned character invisible until this was fixed.
 

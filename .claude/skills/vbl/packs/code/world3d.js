@@ -309,6 +309,7 @@ vec3 shade(vec3 base, vec3 m, float spec, float rim){
     if (o.ink) { const hull = new T.Mesh(mesh.geometry, MAT.ink(typeof o.ink === 'object' ? o.ink : {})); hull.renderOrder = -1; mesh.add(hull); root.userData.hull = hull; }
     Object.assign(root.userData, { sq, mesh, s: 0, sv: 0, tx: 0, tz: 0, tvx: 0, tvz: 0, breathe: o.breathe ?? 1, seed: Math.random() * 9, shadow: o.shadow ?? 0.55, tint: o.tint || null, groundY: 0, size: o.size || 1 });
     if (LIT.on) { mesh.castShadow = true; root.userData.shadow *= 0.5; }
+    if (o.node) { sq.add(o.node); mesh.visible = false; root.userData.model = o.node; }   // any Object3D (e.g. a CLAY character) as the body
     if (o.model) {                                   // a .glb character inside the squash group: same jump/land/lean as a jelly, box shown until it loads
       const m = api.model(o.model, { height: o.height ?? 1.1, size: o.modelSize, fallback: false, play: o.play, onload: () => { mesh.visible = false; } });
       if (m.parent) m.parent.remove(m); m.rotation.y = o.turn ?? 0; sq.add(m); root.userData.model = m;
@@ -558,6 +559,7 @@ vec3 shade(vec3 base, vec3 m, float spec, float rim){
     const tn = performance.now(); prep(); const dt = fdt;
     const tt = now(); G.uTime.value = tt; G.uBoil.value = Math.floor(tt * (api.boilFps || 10));
     animBodies(dt); stepPools(dt); litFrame();
+    for (const f of frameHooks) f(dt, tt);
     for (const r of mixers) { if (!r.parent) { mixers.delete(r); continue; } r.userData.anim.mixer.update(dt); }
     if (frames === 0) for (const [k, p] of gprev) if (tt - p.seen > 3) gprev.delete(k);
     SH.count = Math.min(200, shN); SH.visible = SH.count > 0; SH.instanceMatrix.needsUpdate = SH.instanceColor.needsUpdate = SH.geometry.attributes.iA.needsUpdate = true;
@@ -612,8 +614,8 @@ vec3 shade(vec3 base, vec3 m, float spec, float rim){
   const TONE = 'vec3 w3tone(vec3 c){ c *= W3EXPO; c = clamp((c*(2.51*c+0.03))/(c*(2.43*c+0.59)+0.14), 0.0, 1.0); return mix(12.92*c, 1.055*pow(c, vec3(1.0/2.4)) - 0.055, step(0.0031308, c)); }';
   function litify(m, o = {}) {
     if (LIT.done.has(m)) return m; LIT.done.set(m, 1);
-    m.toneMapped = false; const wind = o.wind || 0, expo = (o.exposure ?? LIT.o.exposure ?? 1).toFixed(3);
-    m.onBeforeCompile = sh => {
+    m.toneMapped = false; const wind = o.wind || 0, expo = (o.exposure ?? LIT.o.exposure ?? 1).toFixed(3), prevOBC = m.onBeforeCompile;
+    m.onBeforeCompile = (sh, rr) => { if (prevOBC) prevOBC.call(m, sh, rr);   // chains: a material's own injection (e.g. CLAY) runs first
       sh.fragmentShader = sh.fragmentShader.replace('void main() {', TONE.replace('W3EXPO', expo) + '\nvoid main() {')
         .replace('#include <dithering_fragment>', '#include <dithering_fragment>\n  gl_FragColor.rgb = w3tone(gl_FragColor.rgb);');
       if (wind) { sh.uniforms.uTime = G.uTime;
@@ -666,7 +668,7 @@ vec3 shade(vec3 base, vec3 m, float spec, float rim){
   // ---------- models: glTF/GLB from the game folder (made in Blender, generated, or CC0 library) with an instant fallback ----------
   const GLTF_URL = 'https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/loaders/GLTFLoader.js/+esm';
   const SKEL_URL = 'https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/utils/SkeletonUtils.js/+esm';
-  const mixers = new Set();
+  const mixers = new Set(), frameHooks = [];
   function loadGLTF(url) {
     if (!LIT.cache.has(url)) LIT.cache.set(url, (LIT.loader || (LIT.loader = Promise.all([import(GLTF_URL), import(SKEL_URL)]).then(([m, k]) => { LIT.skel = k; return new m.GLTFLoader(); })))
       .then(ld => new Promise((res, rej) => ld.load(url, g => { g.scene.userData.clips = g.animations || []; res(g.scene); }, undefined, rej))));
@@ -757,7 +759,7 @@ vec3 shade(vec3 base, vec3 m, float spec, float rim){
 
   return Object.assign(api, {
     go(f) { if (api.ok) f(api); else waiters.push(f); },
-    lit, model, anim, loadGLTF, scatter, motes, lean, litify, props: PROPS, lin: h => lin(h),
+    onFrame: f => frameHooks.push(f), lit, model, anim, loadGLTF, scatter, motes, lean, litify, props: PROPS, lin: h => lin(h),
     mat: MAT, geo: GEO, look, body, jump, land, hit, poke, face, splat, shatter, shadow, ghost, wireGhosts, toScreen, clear2d, captureEnv, hud,
     post: setPost, postOn: () => !!post, matcap, now, bench,
     warm() { if (R) R.compile(scene, cam); },        // compile every material now (call at the end of the world build) so the first splat doesn't hitch
@@ -776,5 +778,5 @@ vec3 shade(vec3 base, vec3 m, float spec, float rim){
       punch(k = 1) { rig.kick += k; }, speed(v) { rig.spd = v; }, intro(sec = 1.6) { rig.intro = 1; rig.introDur = sec; } },
     clearFx() { debris.length = 0; splats.length = 0; },
     setDpr(v) { dprCap = v; onResize(); },
-  }) && Object.defineProperties(api, { scene: { get: () => scene }, renderer: { get: () => R }, camera: { get: () => cam }, canvas: { get: () => c3 } }) && api;
+  }) && Object.defineProperties(api, { U: { get: () => G }, scene: { get: () => scene }, renderer: { get: () => R }, camera: { get: () => cam }, canvas: { get: () => c3 } }) && api;
 })();

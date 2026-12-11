@@ -11,6 +11,7 @@ The default 3D look of a model-built game is flat-shaded primitives, `MeshStanda
 ## Scope (hard rules)
 
 - Add the pack from the game folder: `../vibers-league/bin/add-pack.sh world3d` (add `ghosts` first if the game uses it). It inserts `packs/code/world3d.js` at `// @@PACKS@@` and checks syntax. It is idempotent.
+- **Characters and props: use the clay kit** (`add-pack.sh clay3d` after world3d, copy `packs/art/clay-recipes.js` to `recipes.js`). Sculpt them in code from soft parts on named bones, in premium looks (clay, ceramic, vinyl, velvet, candy), and animate with `CLAY.act`. Iterate each one in `packs/art/clay-lab.html` from front, back and in action before it goes in the game. Call `W3.lit()` first. No Blender or AI models. Docs: the 'Clay kit' section of packs/art/README-3d.md.
 - Edit only the **GAME section** of `index.html` and add **one line after the packs marker** (just above `buildModes();`). Never touch the template core, `bin/`, or other packs. Do not commit or push; the main session ships.
 - No downloads, no models, no image files. three.js comes from the pinned CDN inside the pack (r186.1, MIT, disclose it). Everything else is generated.
 - Keep the game logic in **world units on the ground plane** (x, z; y only for hops; 1 unit = one character). 3D is a renderer: `update()` never reads meshes.

@@ -197,6 +197,7 @@
 <div id="scr" hidden><div id="sx"></div><div id="sn" class="ol"></div><div id="acts"><button id="play" class="btn" type="button"></button></div><p id="st" class="ol"></p></div>
 <!-- Art, animation, music, UI: assets.js loads the files the orchestrator chat publishes (two-chat mode). Never edit it from the primary. -->
 <script src="assets.js"></script>
+<script src="recipes.js"></script>   <!-- clay character + prop recipes (packs/art/clay-recipes.js) -->
 <script>
 (() => {
 // ===================================================================
@@ -623,8 +624,8 @@ if(THEME.polish) cv.style.filter = 'saturate(1.12) contrast(1.05)';   // cheap g
 // Placeholder: dodge the falling blocks, press to jump lanes. Replace it.
 // ===================================================================
 const GAME = {
-  // Jelly Dash: a gummy auto-runs down a garden path; tap to jump hurdles (tap again in the air for a double jump), grab gems.
-  // 3D showcase for the world3d LIT pipeline: sun + soft shadows, sky reflections, toy/gel PBR, swaying props, motes, camera moves.
+  // Jelly Dash: a clay fox auto-runs down a garden path; tap to jump hurdles (tap again in the air for a double jump), grab gems.
+  // 3D showcase: world3d LIT (sun, soft shadows, sky reflections, motes, camera moves) + clay3d characters and props built from code.
   objs: [], z: 0, speed: 0, nextZ: 0, tiles: [], built: false, landmarks: [],
   TILE: 48,
   newPlayer(i, n){ return { x: n > 1 ? (i ? 0.85 : -0.85) : 0, y: 0, vy: 0, jumps: 0, b: null, wasAir: false }; },
@@ -634,7 +635,10 @@ const GAME = {
       if(!this.built) this.build();
       this.tiles.forEach((g, k) => g.position.z = (1 - k)*this.TILE);
       this.heroes = this.heroes || []; this.heroes.forEach(h => h.visible = false);
-      for(const p of players){ const i = p.id - 1; p.b = this.heroes[i] || (this.heroes[i] = W3.body(W3.mat.jelly(p.col, { face: true, alpha: 0.86 }), i === 0 ? { model: 'models/fox.glb', height: 1.35, turn: Math.PI, play: 'Idle' } : {})); p.b.visible = true; p.b.position.set(p.x, 0, 0); }
+      for(const p of players){ const i = p.id - 1;
+        if(!this.heroes[i]){ const fox = CLAY_RECIPES.fox(i ? { fur: '#9fb3ff', deep: '#6f7fd6', dark: '#2b2d55' } : {}); fox.scale.setScalar(0.85); fox.rotation.y = Math.PI;   // faces away from the chase camera
+          this.heroes[i] = W3.body(W3.mat.jelly(p.col), { node: fox }); this.heroes[i].fox = fox; }
+        p.b = this.heroes[i]; p.b.visible = true; p.b.position.set(p.x, 0, 0); CLAY.act(p.b.fox, 'idle'); }
       W3.cam.target(0, 0, -2, true); W3.cam.intro(1.4);
     });
   },
@@ -644,7 +648,8 @@ const GAME = {
     W3.cam.follow({ back: 6.2, height: 3.1, fov: 48, look: 5, lag: 9, size: 14 });
     W3.post({ tilt: false, grain: 0.025, vignette: 0.8, bloom: 0.28, grade: 'warm' });
     const T = W3.THREE, rnd = (a, b) => a + Math.random()*(b - a);
-    const grass = W3.mat.toy('#6fbf5a', { rough: 0.95, coat: 0 }), path = W3.mat.toy('#f2d7a6', { rough: 0.85, coat: 0 }), edge = W3.mat.toy('#d9b37f', { rough: 0.8, coat: 0.1 });
+    const grass = CLAY.material('velvet', { col: '#6cbb52', sheen: 0.45 }), path = CLAY.material('clay', { col: '#ebc993', boil: 0, ink: 0, prints: 0 }), edge = CLAY.material('clay', { col: '#d7ad78', boil: 0 });
+    const R = CLAY_RECIPES, KIT = { tree: R.treeKit(), pine: R.pineKit(), bush: R.bushKit(), rock: R.rockKit(), flowers: R.flowersKit(), grass: R.grassKit() }, house = R.house({ detail: 0.6 });
     for(let k = 0; k < 3; k++){
       const g = new T.Group(); W3.add(g);
       const gr = new T.Mesh(new T.BoxGeometry(60, 1, this.TILE), grass); gr.position.set(0, -0.5, -this.TILE/2); gr.receiveShadow = true; g.add(gr);
@@ -652,13 +657,10 @@ const GAME = {
       for(const sx of [-1, 1]){ const ed = new T.Mesh(new T.BoxGeometry(0.22, 0.22, this.TILE), edge); ed.position.set(sx*1.7, -0.01, -this.TILE/2); ed.receiveShadow = ed.castShadow = true; g.add(ed); }
       const side = (n, a, b) => Array.from({ length: n }, () => { const s = Math.random() < 0.5 ? -1 : 1; return { x: s*rnd(a, b), z: -rnd(0, this.TILE), s: rnd(0.75, 1.35) }; });
       const add = im => { W3.remove(im); g.add(im); };
-      add(W3.scatter('tree', side(9, 4, 14))); add(W3.scatter('pine', side(7, 6, 16), { colors: { leaf: '#3f9a73', leaf2: '#52b086' } }));
-      add(W3.scatter('bush', side(14, 2.3, 9), { colors: { leaf: '#5db368' } })); add(W3.scatter('rock', side(8, 2.4, 12)));
-      add(W3.scatter('grass', side(70, 1.9, 12)));
-      add(W3.scatter('shroom', side(6, 2.2, 6).map(p => ({ ...p, s: p.s*0.8 })), { colors: { cap: '#ff5a6e' } }));
-      // landmark from a glTF file (made with GLTFExporter here; on the night this is a Blender/generated model)
-      const lm = W3.model('models/arch.glb', { height: 5.6, col: '#c9b8e8' }); lm.position.set(0, 0, -this.TILE*0.5); W3.remove(lm); g.add(lm);
-      for(const [x, z, h, r] of [[-5.5, 0.2, 3.2, 0.6], [6.5, 0.62, 2.6, -0.9], [-8, 0.85, 2.2, 0.3]]){ const c = W3.model('models/cottage.glb', { height: h, col: '#e8414f' }); c.position.set(x, 0, -this.TILE*z); c.rotation.y = r; W3.remove(c); g.add(c); }
+      const C = (k, list, wind) => g.add(CLAY.scatter(KIT[k], list, { wind }));     // clay set dressing: one draw call per kind, wind on the GPU
+      C('tree', side(8, 4, 14), 1); C('pine', side(6, 6, 16), 0.6); C('bush', side(12, 2.3, 9), 0.5); C('rock', side(7, 2.4, 12), 0);
+      C('flowers', side(8, 2.0, 8), 0.8); C('grass', side(30, 1.9, 10), 1.2);
+      for(const [x, z, sc, r] of [[-5.2, 0.25, 1.3, 0.6], [6, 0.7, 1.1, -0.8]]){ const hh = house.clone(); hh.position.set(x, 0, -this.TILE*z); hh.scale.setScalar(sc); hh.rotation.y = r; g.add(hh); }
       g.position.z = (1 - k)*this.TILE; this.tiles.push(g);
     }
     W3.motes(80, { col: '#fff1c9', size: 6 });
@@ -668,11 +670,11 @@ const GAME = {
     while(this.nextZ > this.z - 70){
       const z = this.nextZ, gap = Math.max(7, 13 - t*0.08) + rng()*6;
       if(rng() < 0.75){ const h = 0.55 + rng()*0.25;
-        const m = W3.mesh(W3.geo.rbox(2.9, h, 0.55, 0.12, 3), W3.mat.toy(THEME.danger, { coat: 0.8, rough: 0.35 }), 0, h/2, z); m.castShadow = m.receiveShadow = true;
+        this.fence = this.fence || CLAY_RECIPES.fence({ width: 3 }); const m = this.fence.clone(); m.scale.set(1, h, 1); m.position.set(0, 0, z); W3.add(m);
         this.objs.push({ kind: 'wall', z, h, m }); }
       const gy = rng() < 0.5 ? 0.7 : 2.3;
-      for(let i = 0; i < 3; i++){ const m = W3.mesh(new W3.THREE.OctahedronGeometry(0.26, 0), W3.mat.toy(THEME.accent, { coat: 1, rough: 0.12 }), 0, gy, z - gap*0.5 + (i - 1)*0.9);
-        m.castShadow = true; this.objs.push({ kind: 'gem', z: m.position.z, y: gy, m, got: {} }); }
+      if(!this.gem){ const K = CLAY.kit({ look: 'candy' }); K.add(null, new W3.THREE.OctahedronGeometry(0.28, 0), { col: THEME.accent }); K.sph(null, 0.05, { at: [0.08, 0.1, 0.2], gloss: 1, col: '#ffffff' }); this.gem = K.build(); }
+      for(let i = 0; i < 3; i++){ const m = this.gem.clone(); m.position.set(0, gy, z - gap*0.5 + (i - 1)*0.9); W3.add(m); this.objs.push({ kind: 'gem', z: m.position.z, y: gy, m, got: {} }); }
       this.nextZ -= gap;
     }
   },
@@ -691,11 +693,11 @@ const GAME = {
       p.vy -= 30*dt; p.y = Math.max(0, p.y + p.vy*dt);
       if(p.y === 0){ if(p.wasAir){ W3.land(p.b, 0.9); burst(...(W3.toScreen(p.x, 0, this.z) || [CX, CY]), p.col, 6, 0.5); } p.vy = 0; p.jumps = 0; p.wasAir = false; } else p.wasAir = true;
       p.b.position.set(p.x, p.y, this.z); W3.lean(p.b, -this.speed*0.6, 0);
-      W3.anim(p.b, p.y > 0 ? 'Jump' : 'Run', { speed: 0.75 + this.speed*0.05, fade: p.y > 0 ? 0.08 : 0.12 });   // Blender clips: Run / Jump / Idle
+      CLAY.act(p.b.fox, p.y > 0 ? 'jump' : 'run', { speed: 0.8 + this.speed*0.045 });   // springy procedural run / jump from the clay kit
       for(const o of this.objs){
         if(Math.abs(o.z - this.z) > 0.6) continue;
         if(o.kind === 'wall' && p.y < o.h - 0.05 && p.inv <= 0){
-          W3.splat(p.x, 0.02, this.z, p.col, { as: 'jelly' }); p.b.visible = false; W3.cam.punch(1.2); slowmo(0.25, 0.8); kill(p); break; }
+          W3.splat(p.x, 0.02, this.z, p.id > 1 ? '#9fb3ff' : '#f47b2c', { as: 'jelly' }); p.b.visible = false; W3.cam.punch(1.2); slowmo(0.25, 0.8); kill(p); break; }
         if(o.kind === 'gem' && !o.got[p.id] && Math.abs(o.y - (p.y + 0.5)) < 0.75){
           o.got[p.id] = 1; o.m.visible = false; p.combo++; const s = W3.toScreen(0, o.y, o.z) || [CX, CY]; addScore(p, 1, s[0], s[1]); sfx.point(p.combo); burst(s[0], s[1], THEME.accent, 10, 0.7); W3.cam.punch(0.25); }
       }
@@ -863,6 +865,260 @@ function uiFrame(online){
 // ===================================================================
 // PACKS: bin/add-pack.sh inserts pack code below this line.
 // @@PACKS@@
+// ---- PACK: clay3d (sculpted characters and props from code: parts + springy bones + premium materials; needs world3d + W3.lit) ----
+// The Rats à la Carte method, made reusable: build a character from soft primitives (ellipsoids with deform, capsules, lathes,
+// lump chains), each part on a named bone; everything merges into ONE mesh and ONE draw call. Bones are matrices in the vertex
+// shader, driven by damped springs, so every pose overshoots and settles like stop-motion. Materials are real PBR (sun, shadows,
+// sky reflections) with a hand-made surface: thumbprints and lumps (clay), glaze and speckle (ceramic), soft sheen (velvet).
+//
+//   const K = CLAY.kit({ look: 'clay' });                      // looks: clay | ceramic | vinyl | velvet | candy
+//   K.bone('body', null, [0, 0.35, 0]);  K.bone('head', 'body', [0, 0.75, 0]);   // name, parent, pivot (model space, y up, +z = front)
+//   K.ell('head', [0.47, 0.4, 0.4], { at: [0, 1, 0], col: '#ff8a3a', deform, seg: [28, 20] });   // col: hex or (x,y,z) => hex|[r,g,b]
+//   K.cap / K.cyl / K.cone / K.torus / K.lathe(profile) / K.lumps([[x,y,z,r], ...]) / K.add(geometry)   all take (bone, ..., opts)
+//   opts: at, rot ([x,y,z] radians), scale, col, gloss (1 = glossy part: eyes, nose, glaze), seg
+//   const fox = K.build({ size: 1 });                          // THREE.Group: add it to W3.scene, or W3.body(null, { node: fox })
+//   CLAY.act(fox, 'run', { speed: 1.2 })                       // idle | run | jump | hit | cheer | sleep (critter rig, by bone names)
+//   CLAY.pose(fox, 'head', { rot: [0, 0.4, 0] })               // or drive any bone yourself: targets, springs do the rest
+// Critter bone names the actions understand (all optional): body, head, earL/earR, armL/armR, legL/legR, tail1..tail4, eyeL/eyeR, mouth.
+// Props: const P = CLAY.kit({ look: 'ceramic' }); P.ell(null, ...); const house = P.build();   (no bones: one static mesh)
+//        CLAY.scatter(P, [{ x, z, s, ry }], { wind: 1 }) instances a prop (one draw call for a forest).
+// Surfaces: CLAY.material('velvet', { col: '#6fbf5a' }) for ground/walls (same hand-made noise, no vertex colours needed).
+window.CLAY = (() => {
+  const MAXB = 32, LOOKS = {
+    clay:    { rough: 0.8,  coat: 0.0,  sheen: 0.25, bump: 0.22, freq: 2.4, prints: 1, speck: 0.05, ink: 0.35, boil: 0.012 },
+    ceramic: { rough: 0.42, coat: 1.0,  coatR: 0.06, sheen: 0,  bump: 0.06, freq: 3.5, prints: 0, speck: 0.08, ink: 0.18, boil: 0 },
+    vinyl:   { rough: 0.38, coat: 0.55, coatR: 0.25, sheen: 0,  bump: 0.015, freq: 2, prints: 0, speck: 0, ink: 0.12, boil: 0 },
+    velvet:  { rough: 0.95, coat: 0.0,  sheen: 1.0, sheenR: 0.45, bump: 0.035, freq: 5, prints: 0, speck: 0.0, ink: 0.0, boil: 0 },
+    candy:   { rough: 0.18, coat: 1.0,  coatR: 0.02, sheen: 0,  bump: 0.03, freq: 2, prints: 0, speck: 0, ink: 0.1, boil: 0, glow: 0.25 },
+  };
+  const NOISE = `
+float c3h(vec3 p){ p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+float c3n(vec3 x){ vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(c3h(i), c3h(i + vec3(1,0,0)), f.x), mix(c3h(i + vec3(0,1,0)), c3h(i + vec3(1,1,0)), f.x), f.y),
+             mix(mix(c3h(i + vec3(0,0,1)), c3h(i + vec3(1,0,1)), f.x), mix(c3h(i + vec3(0,1,1)), c3h(i + vec3(1,1,1)), f.x), f.y), f.z); }`;
+  const lin1 = x => x <= 0.04045 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4);
+  const hexLin = h => { if (Array.isArray(h)) return h; const n = parseInt(String(h).replace('#', ''), 16); return [lin1((n >> 16 & 255) / 255), lin1((n >> 8 & 255) / 255), lin1((n & 255) / 255)]; };
+  const ss = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  const mixc = (a, b, t) => { a = hexLin(a); b = hexLin(b); return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]; };
+
+  // ---------------- material: MeshPhysical + bones + hand-made surface, tone mapped by world3d's litify ----------------
+  function material(look = 'clay', o = {}) {
+    o = Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined));     // an undefined option must not erase the look's default (NaN uniforms)
+    const T = W3.THREE, L = { ...(LOOKS[look] || LOOKS.clay), ...o };
+    const m = new T.MeshPhysicalMaterial({ color: o.col ? new T.Color(...hexLin(o.col)) : 0xffffff, vertexColors: o.vc ?? !o.col, roughness: L.rough,
+      clearcoat: Math.max(0.001, L.coat), clearcoatRoughness: L.coatR ?? 0.1, sheen: L.sheen, sheenRoughness: L.sheenR ?? 0.5,
+      sheenColor: o.col ? new T.Color(...hexLin(o.col)).lerp(new T.Color(1, 1, 1), 0.35) : new T.Color(1, 0.97, 0.92), envMapIntensity: o.env ?? 1 });
+    const U = { uBone: { value: o.bones || [new T.Matrix4()] }, uBump: { value: L.bump }, uFreq: { value: L.freq }, uPrints: { value: L.prints },
+      uSpeck: { value: L.speck }, uInk: { value: L.ink }, uBoilAmt: { value: o.boil ?? L.boil }, uGlow: { value: L.glow || 0 }, uWind: { value: o.wind || 0 },
+      uBoil: W3.U.uBoil, uTime: W3.U.uTime };
+    const NB = (o.bones || [0]).length;
+    m.userData.clay = U;
+    m.onBeforeCompile = sh => {
+      Object.assign(sh.uniforms, U);
+      sh.vertexShader = `uniform mat4 uBone[${NB}]; uniform float uBoil, uBoilAmt, uWind, uTime; attribute float aPart; attribute float aG; varying vec3 vRest; varying float vG;\n${NOISE}\n`
+        + sh.vertexShader
+          .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>\n  mat4 cBM = uBone[int(aPart + 0.5)]; objectNormal = normalize(mat3(cBM) * objectNormal);`)
+          .replace('#include <begin_vertex>', `#include <begin_vertex>
+  vRest = position; vG = aG; transformed = (cBM * vec4(transformed, 1.0)).xyz;
+  transformed += objectNormal * (c3n(position * 7.0 + uBoil * 1.37) - 0.5) * uBoilAmt * (1.0 - aG);
+  if (uWind > 0.0) { vec3 ip = vec3(0.0);
+    #ifdef USE_INSTANCING
+    ip = instanceMatrix[3].xyz;
+    #endif
+    float hg = max(0.0, position.y), ph = uTime * 1.5 + ip.x * 0.37 + ip.z * 0.53; transformed.x += sin(ph) * hg * hg * uWind * 0.03; transformed.z += cos(ph * 0.8) * hg * hg * uWind * 0.02; }`);
+      const FDECL = `uniform float uBump, uFreq, uPrints, uSpeck, uInk, uGlow, uBoil; varying vec3 vRest; varying float vG;\n${NOISE}
+vec3 cBumpN(vec3 n, float h, float k){ vec3 sp = -vViewPosition, sx = dFdx(sp), sy = dFdy(sp); vec3 r1 = cross(sy, n), r2 = cross(n, sx);
+  float det = dot(sx, r1); vec2 dh = vec2(dFdx(h), dFdy(h)) * k; vec3 g = sign(det) * (dh.x * r1 + dh.y * r2); return normalize(abs(det) * n - g); }\n`;
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + FDECL)
+          .replace('#include <color_fragment>', `#include <color_fragment>
+  diffuseColor.rgb *= 0.94 + c3n(vRest * uFreq * 0.35 + 3.0) * 0.12;
+  diffuseColor.rgb *= 1.0 - smoothstep(1.0 - uSpeck * 0.6, 1.0 - uSpeck * 0.2, c3n(vRest * 70.0)) * 0.3 * (1.0 - vG);`)
+          .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n  roughnessFactor = mix(roughnessFactor, 0.1, vG);`)
+          .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+  if (uBump > 0.0 && vG < 0.5) { vec3 q = vRest * uFreq + floor(uBoil) * 0.013;
+    float h = c3n(q) * 0.35 + c3n(q * 3.1 + 2.0) * 0.12;
+    if (uPrints > 0.0) for (int i = 0; i < 3; i++) { vec3 c = vec3(c3h(vec3(float(i), 1.0, 7.0)), c3h(vec3(2.0, float(i), 3.0)), c3h(vec3(5.0, 4.0, float(i)))) - 0.5;
+      float r = distance(vRest * 1.6, c * 2.4 + vec3(0.0, 1.2, 0.0)); h += sin(r * 70.0) * 0.012 * smoothstep(0.22, 0.03, r); }
+    normal = cBumpN(normal, h, uBump); }`)
+          .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
+  #ifdef USE_CLEARCOAT
+  material.clearcoat = max(material.clearcoat, vG); material.clearcoatRoughness = mix(material.clearcoatRoughness, 0.03, vG);
+  #endif`)
+          .replace('#include <opaque_fragment>', `float cNdv = clamp(dot(normalize(normal), normalize(vViewPosition)), 0.0, 1.0);
+  outgoingLight = mix(outgoingLight, outgoingLight * 0.5, smoothstep(0.7, 0.98, 1.0 - cNdv) * uInk * (1.0 - vG));
+  outgoingLight += diffuseColor.rgb * uGlow * (0.4 + 0.6 * pow(1.0 - cNdv, 2.0));
+  #include <opaque_fragment>`);
+    };
+    m.customProgramCacheKey = () => 'clay' + NB + look + (o.wind ? 'w' : '');
+    W3.litify(m);
+    return m;
+  }
+  function depthMaterial(bones) {                        // shadow pass that follows the bones
+    const T = W3.THREE, d = new T.MeshDepthMaterial({ depthPacking: T.RGBADepthPacking }), NB = bones.length, U = { uBone: { value: bones } };
+    d.onBeforeCompile = sh => { Object.assign(sh.uniforms, U);
+      sh.vertexShader = `uniform mat4 uBone[${NB}]; attribute float aPart;\n` + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>\n  transformed = (uBone[int(aPart + 0.5)] * vec4(transformed, 1.0)).xyz;`); };
+    d.customProgramCacheKey = () => 'claydepth' + NB; return d;
+  }
+
+  // ---------------- builder ----------------
+  function kit(ko = {}) {
+    const T = W3.THREE, V = (x, y, z) => new T.Vector3(x, y, z), DT = ko.detail ?? 1;
+    const SG = (seg, def) => (seg || def).map(v => Math.max(3, Math.round(v * DT)));   // detail: 0.5 = half the segments (scenery), 1 = hero
+    const P = [], N = [], C = [], A = [], G = [], I = []; let base = 0;
+    const bones = [], byName = {};
+    const B = name => name == null ? 0 : (byName[name] ?? (() => { throw new Error('CLAY: unknown bone ' + name); })());
+    const M = (o = {}) => { const at = o.at || [0, 0, 0], r = o.rot || [0, 0, 0], s = o.scale == null ? [1, 1, 1] : Array.isArray(o.scale) ? o.scale : [o.scale, o.scale, o.scale];
+      return new T.Matrix4().compose(V(...at), new T.Quaternion().setFromEuler(new T.Euler(r[0], r[1], r[2], 'YXZ')), V(...s)); };
+    const K = {
+      bone(name, parent, pivot = [0, 0, 0]) { if (!bones.length) bones.push({ name: '_root', parent: -1, pivot: [0, 0, 0] }), byName._root = 0;
+        byName[name] = bones.length; bones.push({ name, parent: parent == null ? 0 : B(parent), pivot }); return K; },
+      add(bone, geo, o = {}) {
+        if (!bones.length) bones.push({ name: '_root', parent: -1, pivot: [0, 0, 0] }), byName._root = 0;
+        geo = geo.clone(); geo.applyMatrix4(M(o)); if (!geo.attributes.normal) geo.computeVertexNormals();
+        const p = geo.attributes.position, nm = geo.attributes.normal, part = B(bone), col = o.col ?? '#ffffff', gl = o.gloss || 0;
+        const fixed = typeof col === 'function' ? null : hexLin(col);
+        for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i); P.push(x, y, z); N.push(nm.getX(i), nm.getY(i), nm.getZ(i));
+          const c = fixed || hexLin(col(x, y, z)); C.push(c[0], c[1], c[2]); A.push(part); G.push(gl); }
+        if (geo.index) for (let i = 0; i < geo.index.count; i++) I.push(geo.index.getX(i) + base); else for (let i = 0; i < p.count; i++) I.push(i + base);
+        base += p.count; return K;
+      },
+      // ellipsoid with radii r = [rx, ry, rz]; deform(x, y, z, [rx*x, ry*y, rz*z]) on the unit sphere -> new point
+      ell(bone, r, o = {}) { const [w, h] = SG(o.seg, [24, 16]), g = new T.SphereGeometry(1, w, h), p = g.attributes.position;
+        for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i); let q = [x * r[0], y * r[1], z * r[2]]; if (o.deform) q = o.deform(x, y, z, q); p.setXYZ(i, ...q); }
+        g.computeVertexNormals(); return K.add(bone, g, o); },
+      sph(bone, r, o = {}) { return K.ell(bone, [r, r, r], o); },
+      cap(bone, r, len, o = {}) { const g = new T.CapsuleGeometry(r, len, Math.max(2, Math.round(6 * DT)), SG(o.seg, [14])[0]); if (o.from) g.translate(0, len / 2 + r, 0); return K.add(bone, g, o); },
+      cyl(bone, rt, rb, h, o = {}) { return K.add(bone, new T.CylinderGeometry(rt, rb, h, SG(o.seg, [20])[0], 1, !!o.open), o); },
+      cone(bone, r, h, o = {}) { const g = new T.ConeGeometry(r, h, SG(o.seg, [16])[0], 4); if (o.round) { const p = g.attributes.position;   // soft cone: rounded tip and belly
+          for (let i = 0; i < p.count; i++) { const y = p.getY(i) / h + 0.5, k = 1 + 0.18 * Math.sin(y * Math.PI); p.setX(i, p.getX(i) * k); p.setZ(i, p.getZ(i) * k); } }
+        return K.add(bone, g, o); },
+      torus(bone, R, r, o = {}) { const [a, b] = SG(o.seg, [24, 10]); return K.add(bone, new T.TorusGeometry(R, r, b, a, o.arc ?? Math.PI * 2), o); },
+      lathe(bone, prof, o = {}) { const g = new T.LatheGeometry(prof.map(([r, y]) => new T.Vector2(r, y)), SG(o.seg, [28])[0]); g.computeVertexNormals(); return K.add(bone, g, o); },
+      // a chain of overlapping lumps (tails, moustaches, hair, vines): pts = [[x, y, z, r], ...]; bone may be a function of index
+      lumps(bone, pts, o = {}) { pts.forEach(([x, y, z, r], i) => K.ell(typeof bone === 'function' ? bone(i, pts.length) : bone, [r * (o.sx ?? 1), r * (o.sy ?? 1), r * (o.sz ?? 1)],
+        { ...o, at: [x, y, z], col: typeof o.col === 'function' && o.col.length === 2 ? o.col(i, pts.length) : o.col, seg: o.seg || [14, 10] })); return K; },
+      // a smooth tapered tube along a curve: pts = [[x,y,z], ...], radius r0 -> r1
+      tube(bone, pts, r0, r1, o = {}) { const curve = new T.CatmullRomCurve3(pts.map(p => V(...p))), n = Math.max(4, Math.round((o.steps || 24) * DT)), g = new T.TubeGeometry(curve, n, 1, SG(o.seg, [12])[0], false);
+        if (o.caps !== false) { const rA = typeof r0 === 'function' ? r0(0) : r0, rB = typeof r0 === 'function' ? r0(1) : r1; o.capEnds = [[pts[0], rA], [pts[pts.length - 1], rB]]; }
+        const p = g.attributes.position, c = SG(o.seg, [12])[0] + 1;
+        for (let i = 0; i <= n; i++) { const t = i / n, ctr = curve.getPointAt(t), rr = typeof r0 === 'function' ? r0(t) : r0 + (r1 - r0) * t; for (let j = 0; j < c; j++) { const k = i * c + j; const v = V(p.getX(k), p.getY(k), p.getZ(k)).sub(ctr).multiplyScalar(rr).add(ctr); p.setXYZ(k, v.x, v.y, v.z); } }
+        g.computeVertexNormals(); K.add(bone, g, o);
+        if (o.capEnds) for (const [p, r] of o.capEnds) if (r > 0.004) K.sph(bone, r, { ...o, at: p, rot: null, scale: null, seg: [(o.seg || [12])[0], 8] });
+        return K; },
+      build(bo = {}) {
+        const geo = new T.BufferGeometry(), f = (a, n) => new T.Float32BufferAttribute(a, n);
+        geo.setAttribute('position', f(P, 3)); geo.setAttribute('normal', f(N, 3)); geo.setAttribute('color', f(C, 3));
+        geo.setAttribute('aPart', f(A, 1)); geo.setAttribute('aG', f(G, 1)); geo.setIndex(I); geo.computeBoundingSphere();
+        if (!bones.length) bones.push({ name: '_root', parent: -1, pivot: [0, 0, 0] });
+        if (bones.length > MAXB) throw new Error('CLAY: max ' + MAXB + ' bones');
+        const mats = bones.map(() => new T.Matrix4());
+        const mat = material(ko.look || 'clay', { ...ko, bones: mats, vc: true, col: null });
+        const mesh = new T.Mesh(geo, mat); mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = bones.length <= 1;
+        if (bones.length > 1) mesh.customDepthMaterial = depthMaterial(mats);
+        const root = new T.Group(); root.add(mesh); root.scale.setScalar(bo.size ?? 1); root.mesh = mesh;
+        const sp = () => ({ v: 0, w: 0 }), mk3 = v => [{ v, w: 0 }, { v, w: 0 }, { v, w: 0 }];
+        root.userData.clay = { bones, byName, mats, geo, mat, tris: I.length / 3, t: Math.random() * 9, ph: 0, act: 'idle', ao: {}, blink: 2,
+          st: bones.map(() => ({ r: mk3(0), p: mk3(0), s: mk3(1), tr: [0, 0, 0], tp: [0, 0, 0], ts: [1, 1, 1], k: 160, z: 0.42 })),
+          tmp: { a: new T.Matrix4(), b: new T.Matrix4(), q: new T.Quaternion(), e: new T.Euler(), v: new T.Vector3(), s: new T.Vector3(), o: new T.Vector3() } };
+        if (bones.length > 1) { chars.add(root); hook(); }
+        tick(root, 0); return root;
+      },
+      geometry() { return K.build().mesh.geometry; },
+      get tris() { return I.length / 3; },
+    };
+    K.props = { ss, mix: mixc };
+    return K;
+  }
+
+  // ---------------- springs + matrices ----------------
+  const chars = new Set(); let hooked = false;
+  function hook() { if (hooked) return; hooked = true; W3.onFrame(dt => { for (const r of chars) { if (!r.parent && !r.userData.keep) continue; tick(r, dt); } }); }
+  function step(s, target, k, z, dt) { const h = dt / 2; for (let i = 0; i < 2; i++) { s.w += (k * (target - s.v) - 2 * z * Math.sqrt(k) * s.w) * h; s.v += s.w * h; } return s.v; }
+  function pose(root, name, o = {}) { const U = root.userData.clay, i = U.byName[name]; if (i == null) return; const S = U.st[i];
+    if (o.rot) S.tr = o.rot; if (o.pos) S.tp = o.pos; if (o.scl) S.ts = typeof o.scl === 'number' ? [o.scl, o.scl, o.scl] : o.scl; if (o.k) S.k = o.k; if (o.z) S.z = o.z;
+    if (o.snap) for (let a = 0; a < 3; a++) { S.r[a].v = S.tr[a]; S.p[a].v = S.tp[a]; S.s[a].v = S.ts[a]; } }
+  function tick(root, dt) {
+    const U = root.userData.clay, m = U.tmp; dt = Math.min(dt, 0.05); U.t += dt;
+    if (U.bones.length > 1 && dt > 0) critter(root, dt);
+    for (let i = 1; i < U.bones.length; i++) {
+      const b = U.bones[i], S = U.st[i], pv = b.pivot;
+      for (let a = 0; a < 3; a++) { step(S.r[a], S.tr[a], S.k, S.z, dt); step(S.p[a], S.tp[a], S.k, S.z, dt); step(S.s[a], S.ts[a], S.k, S.z, dt); }
+      m.q.setFromEuler(m.e.set(S.r[0].v, S.r[1].v, S.r[2].v, 'YXZ'));
+      m.a.compose(m.v.set(pv[0] + S.p[0].v, pv[1] + S.p[1].v, pv[2] + S.p[2].v), m.q, m.s.set(S.s[0].v, S.s[1].v, S.s[2].v));
+      m.a.multiply(m.b.makeTranslation(-pv[0], -pv[1], -pv[2]));
+      U.mats[i].multiplyMatrices(U.mats[b.parent], m.a);
+    }
+  }
+
+  // ---------------- critter actions: procedural, springy, by bone name ----------------
+  function act(root, name, o = {}) { const U = root.userData.clay; if (U.act !== name) { U.act = name; U.actT = 0; } U.ao = o; }
+  function critter(root, dt) {
+    const U = root.userData.clay, has = n => U.byName[n] != null, P = (n, o) => has(n) && pose(root, n, o);
+    const t = U.t, a = U.act, sp = U.ao.speed ?? 1; U.actT = (U.actT || 0) + dt;
+    if (a === 'run') U.ph += dt * 9.5 * sp; else U.ph += dt * 2;
+    const s = Math.sin(U.ph), c = Math.cos(U.ph), b = Math.abs(s), br = Math.sin(t * 2.3);
+    const tails = ['tail1', 'tail2', 'tail3', 'tail4'].filter(has);
+    // blink
+    U.blink -= dt; const bl = U.blink < 0.12 ? 0.12 : 1; if (U.blink < 0) U.blink = 1.8 + Math.random() * 2.6;
+    const eyes = a === 'hit' ? 0.25 : a === 'sleep' ? 0.1 : a === 'cheer' ? 0.55 : bl;
+    for (const e of ['eyeL', 'eyeR']) P(e, { scl: [1, eyes, 1], k: 900, z: 0.7 });
+    if (a === 'run') {
+      P('body', { rot: [0.16, 0.06 * s, 0], pos: [0, 0.06 * b, 0], scl: [1 - 0.03 * b, 1 + 0.05 * b, 1], k: 260, z: 0.5 });
+      P('head', { rot: [-0.12 + 0.06 * b, -0.05 * s, 0.04 * s], k: 200 });
+      P('legL', { rot: [-0.95 * s, 0, 0], k: 700, z: 0.6 }); P('legR', { rot: [0.95 * s, 0, 0], k: 700, z: 0.6 });
+      P('armL', { rot: [0.85 * s, 0, -0.15], k: 500, z: 0.5 }); P('armR', { rot: [-0.85 * s, 0, 0.15], k: 500, z: 0.5 });
+      P('earL', { rot: [-0.45 - 0.15 * b, 0, -0.1], k: 120, z: 0.3 }); P('earR', { rot: [-0.45 - 0.15 * b, 0, 0.1], k: 120, z: 0.3 });
+      tails.forEach((n, i) => P(n, { rot: [0.25 + 0.1 * c, 0.3 * Math.sin(U.ph - i * 0.9), 0], k: 140, z: 0.35 }));
+      P('mouth', { scl: [1, 1.4, 1] });
+    } else if (a === 'jump') {
+      const k = Math.min(1, U.actT * 6);
+      P('body', { rot: [-0.1, 0, 0], pos: [0, 0, 0], scl: [0.94, 1.1, 0.94], k: 220, z: 0.4 });
+      P('head', { rot: [-0.25, 0, 0] });
+      P('legL', { rot: [-0.9 * k, 0, 0], k: 400 }); P('legR', { rot: [-0.5 * k, 0, 0], k: 400 });
+      P('armL', { rot: [-0.6, 0, -1.6 * k], k: 300 }); P('armR', { rot: [-0.6, 0, 1.6 * k], k: 300 });
+      P('earL', { rot: [-0.8, 0, -0.25], k: 90, z: 0.28 }); P('earR', { rot: [-0.8, 0, 0.25], k: 90, z: 0.28 });
+      tails.forEach((n, i) => P(n, { rot: [-0.45 - 0.1 * i, 0, 0], k: 110, z: 0.3 }));
+      P('mouth', { scl: [1.2, 1.8, 1] });
+    } else if (a === 'hit') {
+      P('body', { rot: [-0.3, 0, 0.1], scl: [1.12, 0.88, 1.12], k: 300, z: 0.3 }); P('head', { rot: [-0.35, 0.2, 0.15] });
+      P('armL', { rot: [-1.2, 0, -1.2] }); P('armR', { rot: [-1.2, 0, 1.2] }); P('legL', { rot: [0.4, 0, -0.3] }); P('legR', { rot: [-0.4, 0, 0.3] });
+      P('earL', { rot: [0.3, 0, -0.6], k: 80, z: 0.2 }); P('earR', { rot: [0.3, 0, 0.6], k: 80, z: 0.2 });
+      tails.forEach((n, i) => P(n, { rot: [-0.6, 0.4 * Math.sin(t * 20 - i), 0] }));
+      P('mouth', { scl: [1.4, 2.2, 1] });
+    } else if (a === 'cheer') {
+      const h = Math.abs(Math.sin(t * 7));
+      P('body', { pos: [0, 0.12 * h, 0], scl: [1, 1 + 0.06 * h, 1], rot: [0, 0, 0.08 * Math.sin(t * 3.5)], k: 300 });
+      P('head', { rot: [-0.2, 0.25 * Math.sin(t * 3.5), 0] });
+      P('armL', { rot: [0, 0, -2.5 + 0.35 * Math.sin(t * 12)], k: 400 }); P('armR', { rot: [0, 0, 2.5 - 0.35 * Math.sin(t * 12 + 1)], k: 400 });
+      P('legL', { rot: [0, 0, 0] }); P('legR', { rot: [0, 0, 0] });
+      P('earL', { rot: [0.1, 0, -0.2 * h], k: 120 }); P('earR', { rot: [0.1, 0, 0.2 * h], k: 120 });
+      tails.forEach((n, i) => P(n, { rot: [-0.2, 0.6 * Math.sin(t * 14 - i * 0.8), 0], k: 200 }));
+      P('mouth', { scl: [1.3, 1.9, 1] });
+    } else if (a === 'sleep') {
+      P('body', { rot: [0.25, 0, 0], scl: [1 + 0.03 * br, 1 - 0.03 * br, 1], k: 60 }); P('head', { rot: [0.5, 0, 0.3], k: 40 });
+      P('earL', { rot: [0.3, 0, -0.5], k: 40 }); P('earR', { rot: [0.3, 0, 0.5], k: 40 }); P('armL', { rot: [0.3, 0, 0.1] }); P('armR', { rot: [0.3, 0, -0.1] });
+      tails.forEach((n, i) => P(n, { rot: [0.1, 0.5, 0], k: 40 }));
+    } else {   // idle: breathe, look around, flick ears, wag
+      const look = Math.sin(t * 0.7) * 0.35 + Math.sin(t * 1.9) * 0.08, fl = Math.max(0, Math.sin(t * 1.3) - 0.92) * 9;
+      P('body', { rot: [0, 0, 0.02 * Math.sin(t * 0.9)], pos: [0, 0, 0], scl: [1 - 0.012 * br, 1 + 0.022 * br, 1 - 0.012 * br], k: 120, z: 0.6 });
+      P('head', { rot: [0.05 * Math.sin(t * 1.1), look, 0.08 * Math.sin(t * 0.8)], k: 90, z: 0.5 });
+      P('armL', { rot: [0.08 * br, 0, -0.08], k: 120 }); P('armR', { rot: [0.08 * br, 0, 0.08], k: 120 }); P('legL', { rot: [0, 0, 0] }); P('legR', { rot: [0, 0, 0] });
+      P('earL', { rot: [-0.05 - 0.4 * fl, 0, -0.06], k: 300, z: 0.3 }); P('earR', { rot: [-0.05, 0, 0.06 + 0.05 * br], k: 120, z: 0.3 });
+      tails.forEach((n, i) => P(n, { rot: [0.05 * br, 0.35 * Math.sin(t * 2.6 - i * 0.9), 0], k: 120, z: 0.35 }));
+      P('mouth', { scl: [1, 1, 1] });
+    }
+  }
+
+  // ---------------- instancing props ----------------
+  function scatter(K, list, o = {}) {
+    const T = W3.THREE, src = K.build(), geo = src.mesh.geometry;
+    const mat = material(o.look || 'clay', { ...o, vc: true, col: null, wind: o.wind || 0 });
+    const im = new T.InstancedMesh(geo, mat, list.length), m4 = new T.Matrix4(), q = new T.Quaternion(), e = new T.Euler();
+    list.forEach((p, i) => { const s = p.s ?? 1; m4.compose(new T.Vector3(p.x, p.y ?? 0, p.z), q.setFromEuler(e.set(0, p.ry ?? Math.random() * 6.28, 0)), new T.Vector3(s, s * (p.sy ?? 1), s)); im.setMatrixAt(i, m4); });
+    im.castShadow = im.receiveShadow = true; im.frustumCulled = false; return im;
+  }
+  return { kit, material, act, pose, scatter, LOOKS, hexLin, ss, mix: mixc, get W3() { return W3; } };   // CLAY.W3: for recipe files outside the game's scope
+})();
 // ---- PACK: world3d (three.js world behind the 2D canvas: jelly / clay / glass / candy / toon+ink / ghost materials, diorama + follow cams, squash, splat, shatter, blob shadows, tilt-shift) ----
 // The 2D canvas stays on top for HUD, title, modes and the share card; the world renders into a WebGL canvas behind it.
 // three.js r186.1 (MIT) loads from jsDelivr as one ES module (~156 KB brotli). Everything else is generated in code.
@@ -1174,6 +1430,7 @@ vec3 shade(vec3 base, vec3 m, float spec, float rim){
     if (o.ink) { const hull = new T.Mesh(mesh.geometry, MAT.ink(typeof o.ink === 'object' ? o.ink : {})); hull.renderOrder = -1; mesh.add(hull); root.userData.hull = hull; }
     Object.assign(root.userData, { sq, mesh, s: 0, sv: 0, tx: 0, tz: 0, tvx: 0, tvz: 0, breathe: o.breathe ?? 1, seed: Math.random() * 9, shadow: o.shadow ?? 0.55, tint: o.tint || null, groundY: 0, size: o.size || 1 });
     if (LIT.on) { mesh.castShadow = true; root.userData.shadow *= 0.5; }
+    if (o.node) { sq.add(o.node); mesh.visible = false; root.userData.model = o.node; }   // any Object3D (e.g. a CLAY character) as the body
     if (o.model) {                                   // a .glb character inside the squash group: same jump/land/lean as a jelly, box shown until it loads
       const m = api.model(o.model, { height: o.height ?? 1.1, size: o.modelSize, fallback: false, play: o.play, onload: () => { mesh.visible = false; } });
       if (m.parent) m.parent.remove(m); m.rotation.y = o.turn ?? 0; sq.add(m); root.userData.model = m;
@@ -1423,6 +1680,7 @@ vec3 shade(vec3 base, vec3 m, float spec, float rim){
     const tn = performance.now(); prep(); const dt = fdt;
     const tt = now(); G.uTime.value = tt; G.uBoil.value = Math.floor(tt * (api.boilFps || 10));
     animBodies(dt); stepPools(dt); litFrame();
+    for (const f of frameHooks) f(dt, tt);
     for (const r of mixers) { if (!r.parent) { mixers.delete(r); continue; } r.userData.anim.mixer.update(dt); }
     if (frames === 0) for (const [k, p] of gprev) if (tt - p.seen > 3) gprev.delete(k);
     SH.count = Math.min(200, shN); SH.visible = SH.count > 0; SH.instanceMatrix.needsUpdate = SH.instanceColor.needsUpdate = SH.geometry.attributes.iA.needsUpdate = true;
@@ -1477,8 +1735,8 @@ vec3 shade(vec3 base, vec3 m, float spec, float rim){
   const TONE = 'vec3 w3tone(vec3 c){ c *= W3EXPO; c = clamp((c*(2.51*c+0.03))/(c*(2.43*c+0.59)+0.14), 0.0, 1.0); return mix(12.92*c, 1.055*pow(c, vec3(1.0/2.4)) - 0.055, step(0.0031308, c)); }';
   function litify(m, o = {}) {
     if (LIT.done.has(m)) return m; LIT.done.set(m, 1);
-    m.toneMapped = false; const wind = o.wind || 0, expo = (o.exposure ?? LIT.o.exposure ?? 1).toFixed(3);
-    m.onBeforeCompile = sh => {
+    m.toneMapped = false; const wind = o.wind || 0, expo = (o.exposure ?? LIT.o.exposure ?? 1).toFixed(3), prevOBC = m.onBeforeCompile;
+    m.onBeforeCompile = (sh, rr) => { if (prevOBC) prevOBC.call(m, sh, rr);   // chains: a material's own injection (e.g. CLAY) runs first
       sh.fragmentShader = sh.fragmentShader.replace('void main() {', TONE.replace('W3EXPO', expo) + '\nvoid main() {')
         .replace('#include <dithering_fragment>', '#include <dithering_fragment>\n  gl_FragColor.rgb = w3tone(gl_FragColor.rgb);');
       if (wind) { sh.uniforms.uTime = G.uTime;
@@ -1531,7 +1789,7 @@ vec3 shade(vec3 base, vec3 m, float spec, float rim){
   // ---------- models: glTF/GLB from the game folder (made in Blender, generated, or CC0 library) with an instant fallback ----------
   const GLTF_URL = 'https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/loaders/GLTFLoader.js/+esm';
   const SKEL_URL = 'https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/utils/SkeletonUtils.js/+esm';
-  const mixers = new Set();
+  const mixers = new Set(), frameHooks = [];
   function loadGLTF(url) {
     if (!LIT.cache.has(url)) LIT.cache.set(url, (LIT.loader || (LIT.loader = Promise.all([import(GLTF_URL), import(SKEL_URL)]).then(([m, k]) => { LIT.skel = k; return new m.GLTFLoader(); })))
       .then(ld => new Promise((res, rej) => ld.load(url, g => { g.scene.userData.clips = g.animations || []; res(g.scene); }, undefined, rej))));
@@ -1622,7 +1880,7 @@ vec3 shade(vec3 base, vec3 m, float spec, float rim){
 
   return Object.assign(api, {
     go(f) { if (api.ok) f(api); else waiters.push(f); },
-    lit, model, anim, loadGLTF, scatter, motes, lean, litify, props: PROPS, lin: h => lin(h),
+    onFrame: f => frameHooks.push(f), lit, model, anim, loadGLTF, scatter, motes, lean, litify, props: PROPS, lin: h => lin(h),
     mat: MAT, geo: GEO, look, body, jump, land, hit, poke, face, splat, shatter, shadow, ghost, wireGhosts, toScreen, clear2d, captureEnv, hud,
     post: setPost, postOn: () => !!post, matcap, now, bench,
     warm() { if (R) R.compile(scene, cam); },        // compile every material now (call at the end of the world build) so the first splat doesn't hitch
@@ -1641,7 +1899,7 @@ vec3 shade(vec3 base, vec3 m, float spec, float rim){
       punch(k = 1) { rig.kick += k; }, speed(v) { rig.spd = v; }, intro(sec = 1.6) { rig.intro = 1; rig.introDur = sec; } },
     clearFx() { debris.length = 0; splats.length = 0; },
     setDpr(v) { dprCap = v; onResize(); },
-  }) && Object.defineProperties(api, { scene: { get: () => scene }, renderer: { get: () => R }, camera: { get: () => cam }, canvas: { get: () => c3 } }) && api;
+  }) && Object.defineProperties(api, { U: { get: () => G }, scene: { get: () => scene }, renderer: { get: () => R }, camera: { get: () => cam }, canvas: { get: () => c3 } }) && api;
 })();
 // ---- PACK: audio (data-driven music engine + seeded song composer, layered sfx; THEME.sound = 'boss-42') ----
 // Upgrades the template's `sfx` and `music` IN PLACE: the same calls (sfx.point(), music.start()...) now
