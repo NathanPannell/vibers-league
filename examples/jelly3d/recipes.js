@@ -10,7 +10,7 @@ window.CLAY_RECIPES = (() => {
   // ---------------- fox: round body, big head with cheek tufts, tapered snout, glossy eyes, dark socks and ear tips, bushy tail ----------------
   R.fox = (o = {}) => {
     const OR = o.fur || '#f47b2c', DEEP = o.deep || '#d6561c', CR = o.cream || '#fff0db', DK = o.dark || '#3b2633', PK = '#ffb4ae', INK = '#1d1420';
-    const K = CLAY.kit({ look: o.look || 'clay', boil: o.boil });
+    const K = CLAY.kit({ look: o.look || 'clay', boil: o.boil, prints: o.prints ?? 0.45 });
     K.bone('body', null, [0, 0.28, 0]).bone('head', 'body', [0, 0.72, 0.02])
      .bone('earL', 'head', [0.2, 1.28, -0.02]).bone('earR', 'head', [-0.2, 1.28, -0.02])
      .bone('eyeL', 'head', [0.16, 1.06, 0.35]).bone('eyeR', 'head', [-0.16, 1.06, 0.35]).bone('mouth', 'head', [0, 0.855, 0.45])

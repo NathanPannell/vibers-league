@@ -186,5 +186,6 @@ Characters and props are sculpted **in code** from soft primitives, the way the 
   - Jelly Dash with 3 tiles of scenery is about 240k triangles and 66 draw calls.
   - Keep the night's scene under ~300k. Lower `detail` first, then instance counts.
 - **Timing guide:** a new critter from the fox recipe is about 10 minutes (shape, colours, a lab check from front, back and in its action). A prop is 3–5 minutes.
-- **Gotcha:** never pass `undefined` as a material option; the kit drops it. A NaN uniform made every boned character invisible until this was fixed.
+- **Gotcha (fixed in the packs):** `W3.litify` used to replace a material's `customProgramCacheKey`, so a boned character could reuse the compiled shader of static scenery built earlier. The character then stood frozen, or vanished on NaN uniforms. The key now chains. If you write your own shader material, give it its own key **before** calling `litify`. Always check animation in the game itself, not only in the lab: the lab compiles the character first and hides this kind of bug.
+- **Reads from a chase camera:** motion has to be in the screen plane (body bob and roll, arms swinging out to the sides, ear and tail bounce). Fore-aft leg swings alone are invisible from behind.
 

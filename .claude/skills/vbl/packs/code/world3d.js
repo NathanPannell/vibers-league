@@ -627,7 +627,8 @@ vec3 shade(vec3 base, vec3 m, float spec, float rim){
     float hg = max(0.0, transformed.y), ph = uTime * 1.6 + ip.x * 0.37 + ip.z * 0.53;
     transformed.x += sin(ph) * hg * hg * ${wind.toFixed(3)} * 0.06; transformed.z += cos(ph * 0.83) * hg * hg * ${wind.toFixed(3)} * 0.04; }`); }
     };
-    m.customProgramCacheKey = () => 'w3lit' + expo + 'w' + wind;
+    const prevKey = m.customProgramCacheKey;   // chain: a material's own shader variant (e.g. clay bone count) must stay in the key, or programs get shared wrongly
+    m.customProgramCacheKey = () => (prevKey ? prevKey.call(m) : '') + 'w3lit' + expo + 'w' + wind;
     return m;
   }
   // PBR materials (lit). col is a 6-digit hex like the rest of the pack.

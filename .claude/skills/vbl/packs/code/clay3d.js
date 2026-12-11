@@ -195,14 +195,16 @@ vec3 cBumpN(vec3 n, float h, float k){ vec3 sp = -vViewPosition, sx = dFdx(sp), 
     U.blink -= dt; const bl = U.blink < 0.12 ? 0.12 : 1; if (U.blink < 0) U.blink = 1.8 + Math.random() * 2.6;
     const eyes = a === 'hit' ? 0.25 : a === 'sleep' ? 0.1 : a === 'cheer' ? 0.55 : bl;
     for (const e of ['eyeL', 'eyeR']) P(e, { scl: [1, eyes, 1], k: 900, z: 0.7 });
-    if (a === 'run') {
-      P('body', { rot: [0.16, 0.06 * s, 0], pos: [0, 0.06 * b, 0], scl: [1 - 0.03 * b, 1 + 0.05 * b, 1], k: 260, z: 0.5 });
-      P('head', { rot: [-0.12 + 0.06 * b, -0.05 * s, 0.04 * s], k: 200 });
-      P('legL', { rot: [-0.95 * s, 0, 0], k: 700, z: 0.6 }); P('legR', { rot: [0.95 * s, 0, 0], k: 700, z: 0.6 });
-      P('armL', { rot: [0.85 * s, 0, -0.15], k: 500, z: 0.5 }); P('armR', { rot: [-0.85 * s, 0, 0.15], k: 500, z: 0.5 });
-      P('earL', { rot: [-0.45 - 0.15 * b, 0, -0.1], k: 120, z: 0.3 }); P('earR', { rot: [-0.45 - 0.15 * b, 0, 0.1], k: 120, z: 0.3 });
-      tails.forEach((n, i) => P(n, { rot: [0.25 + 0.1 * c, 0.3 * Math.sin(U.ph - i * 0.9), 0], k: 140, z: 0.35 }));
-      P('mouth', { scl: [1, 1.4, 1] });
+    if (a === 'run') {                       // a bouncy cartoon gallop that reads from any side, including straight behind
+      const st = Math.sin(U.ph * 2 - 0.6), up = Math.max(0, st), dn = Math.max(0, -st);   // two footfalls per stride: up = airborne, dn = squash on contact
+      P('body', { rot: [0.2, 0.12 * s, 0.16 * s], pos: [0.05 * s, 0.2 * up, 0], scl: [1 + 0.07 * dn - 0.03 * up, 1 - 0.09 * dn + 0.07 * up, 1 + 0.07 * dn], k: 420, z: 0.45 });
+      P('head', { rot: [-0.1 + 0.14 * dn, -0.1 * s, -0.14 * s], pos: [0, -0.04 * dn, 0], k: 260, z: 0.35 });
+      P('legL', { rot: [-1.1 * s, 0, -0.12 - 0.1 * Math.max(0, s)], pos: [0, 0.07 * Math.max(0, -s), 0], k: 800, z: 0.6 });
+      P('legR', { rot: [1.1 * s, 0, 0.12 + 0.1 * Math.max(0, -s)], pos: [0, 0.07 * Math.max(0, s), 0], k: 800, z: 0.6 });
+      P('armL', { rot: [1.1 * s, 0, -0.55 - 0.25 * b], k: 520, z: 0.45 }); P('armR', { rot: [-1.1 * s, 0, 0.55 + 0.25 * b], k: 520, z: 0.45 });
+      P('earL', { rot: [-0.5 + 0.35 * dn, 0, -0.15 - 0.2 * up], k: 110, z: 0.22 }); P('earR', { rot: [-0.5 + 0.35 * dn, 0, 0.15 + 0.2 * up], k: 110, z: 0.22 });
+      tails.forEach((n, i) => P(n, { rot: [0.12 + 0.12 * dn - 0.06 * up, 0.28 * Math.sin(U.ph - i * 0.8), 0.1 * Math.sin(U.ph - i * 0.8)], k: 160, z: 0.35 }));   // segments chain: keep each small
+      P('mouth', { scl: [1, 1.4 + 0.4 * up, 1] });
     } else if (a === 'jump') {
       const k = Math.min(1, U.actT * 6);
       P('body', { rot: [-0.1, 0, 0], pos: [0, 0, 0], scl: [0.94, 1.1, 0.94], k: 220, z: 0.4 });
