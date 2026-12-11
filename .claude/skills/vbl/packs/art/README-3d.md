@@ -126,3 +126,27 @@ Rule of thumb: keep **game logic in 2D math on the ground plane** (x, z, with y 
 - **Object.assign drops getters** (`W3.scene` was undefined at first): getters are defined with `defineProperties`.
 - **Template limits.** The title and game-over screens draw a dark navy panel over the 3D world (fine, it reads as a dimmed backdrop). The template's `burst()` particles are 2D squares in screen space: use `W3.splat` instead. `floatText` takes screen coords: pass `W3.toScreen(...)`. The share card snapshot is composed in an `over` hook (3D frame under the 2D snap).
 - **Not testable here:** real phones (estimates above), thermal throttling over a 60-minute session, iOS Safari's WebGL quirks. Test once on a real phone over mobile data before the show.
+
+## Lit pipeline: the "real game" look (added 2026-12-11)
+
+Matcap materials alone read as "it rendered something in three.js". `W3.lit()` adds what toy-like 3D mobile games use. Reference game: `examples/jelly3d/` (Jelly Dash), live test at https://vbl-jelly3d-test.vercel.app.
+
+| Call | Does |
+|---|---|
+| `W3.lit({ sun, sky, exposure, shadowRes, shadowSize, sunHeight, catcher, shadowA })` | Once, inside `W3.go`. Adds a sun with real shadow maps that follows the camera, a sky/ground hemisphere light, and studio reflections built from the look's colours (a softbox at the top left plus a rim panel). Matcap bodies cast shadows. `catcher: false` when your ground is made from lit materials; otherwise an invisible plane at `groundY` catches shadows. |
+| `W3.mat.toy(col, { rough, coat, flat, vc, wind })` / `W3.mat.gel(col, { trans, thick, depth })` / `W3.mat.plain(col)` | PBR materials: glossy toy plastic with clearcoat, see-through gummy with transmission and depth tint, and matte. Tone mapping happens in each material's own shader, so they match the post pass. |
+| `W3.model(url, { height \| size, col, tint, coat, onload })` | Loads a `.glb` from the game folder and returns a Group straight away, with a toy-box fallback inside that is swapped for the model when it loads. The model is scaled to `height`, centred, put on the ground, and set to cast and receive shadows. |
+| `W3.scatter(kind, [{x, z, s, ry}], { colors, wind })` | Instanced low-poly set dressing in ONE draw call: `tree`, `pine`, `bush`, `rock`, `grass`, `shroom` or `crystal`. Trees, bushes and grass sway in the wind on the GPU. |
+| `W3.motes(n, { col, size })` | Drifting glints around the camera target (GPU only). |
+| `W3.lean(body, forward, side)` | Every frame: tilts into motion and banks into turns (springy). |
+| `W3.cam.intro(sec)` / `W3.cam.punch(k)` / `W3.cam.speed(v)` | Fly-in at round start; FOV and zoom kick on hits and pickups; wider FOV and pulled-back camera at speed. |
+| `slowmo(k, sec)` (template) | Runs the game at `k` speed for `sec` real seconds. Use it on deaths and finales. |
+
+**Models on the night (Blender MCP).** Blender must be open with the MCP for Blender add-on connected (3D Viewport sidebar, then Connect).
+1. Get a model: `search_assets` + `import_asset` (Poly Pizza for stylised low-poly, CC0 or CC-BY with credit; Poly Haven for CC0), or `generate_3d` from a prompt (1–3 min; may cost a credit; disclose it as an AI tool).
+2. Look at it, put it on the ground, and keep it under ~20k triangles.
+3. Export: `bpy.ops.export_scene.gltf(filepath='<game>/models/<name>.glb', export_format='GLB', use_selection=True, export_apply=True)`.
+4. In the game: `W3.model('models/<name>.glb', { height: 1.2 })`. The fallback box shows until it loads, and stays if the file fails.
+
+Cost in the headless check (software GL, not a phone): about 85 draw calls, 35k triangles and 1.1 ms of JS per frame for Jelly Dash with 3 scenery tiles. Phones should run it with the GPU; auto quality drops DPR, then the post pass.
+

@@ -308,6 +308,7 @@ vec3 shade(vec3 base, vec3 m, float spec, float rim){
     sq.add(mesh); root.add(sq); scene.add(root);
     if (o.ink) { const hull = new T.Mesh(mesh.geometry, MAT.ink(typeof o.ink === 'object' ? o.ink : {})); hull.renderOrder = -1; mesh.add(hull); root.userData.hull = hull; }
     Object.assign(root.userData, { sq, mesh, s: 0, sv: 0, tx: 0, tz: 0, tvx: 0, tvz: 0, breathe: o.breathe ?? 1, seed: Math.random() * 9, shadow: o.shadow ?? 0.55, tint: o.tint || null, groundY: 0, size: o.size || 1 });
+    if (LIT.on) { mesh.castShadow = true; root.userData.shadow *= 0.5; }
     root.mesh = mesh; bodies.add(root); return root;
   }
   const B = b => b.userData;
@@ -323,7 +324,8 @@ vec3 shade(vec3 base, vec3 m, float spec, float rim){
       u.tvx += (-120 * u.tx - 9 * u.tvx) * dt; u.tx += u.tvx * dt; u.tvz += (-120 * u.tz - 9 * u.tvz) * dt; u.tz += u.tvz * dt;
       const br = u.breathe * 0.03 * Math.sin(tt * 2.4 + u.seed) * (b.position.y < B(b).groundY + 0.05 ? 1 : 0.2);
       const sy = clamp(1 + u.s + br, 0.45, 1.8), sxz = 1 / Math.sqrt(sy);
-      u.sq.scale.set(sxz, sy, sxz); u.sq.rotation.set(u.tx * 0.35, 0, u.tz * 0.35);
+      u.lnx = (u.lnx || 0) + ((u.lx || 0) - (u.lnx || 0)) * Math.min(1, dt * 8); u.lnz = (u.lnz || 0) + ((u.lz || 0) - (u.lnz || 0)) * Math.min(1, dt * 8);
+      u.sq.scale.set(sxz, sy, sxz); u.sq.rotation.set(u.tx * 0.35 + u.lnx, 0, u.tz * 0.35 + u.lnz);
       if (u.shadow && b.visible) shadow(b.position.x, b.position.z, 0.62 * u.size * sxz, u.shadow / (1 + Math.max(0, b.position.y - u.groundY) * 0.6), u.tint, u.groundY);
     }
   }
@@ -414,7 +416,7 @@ vec3 shade(vec3 base, vec3 m, float spec, float rim){
   }
 
   // ---------- cameras ----------
-  const rig = { mode: 'diorama', tx: 0, ty: 0, tz: 0, cx: 0, cy: 0, cz: 0, size: 12, yaw: -0.5, pitch: 0.62, dist: 40, lag: 6, fov: 34, height: 5, back: 9, look: 0, shakeK: 0.012 };
+  const rig = { kick: 0, spd: 0, intro: 0, introDur: 1.6, mode: 'diorama', tx: 0, ty: 0, tz: 0, cx: 0, cy: 0, cz: 0, size: 12, yaw: -0.5, pitch: 0.62, dist: 40, lag: 6, fov: 34, height: 5, back: 9, look: 0, shakeK: 0.012 };
   function camDiorama(o = {}) { Object.assign(rig, { mode: 'diorama' }, o); cam = ortho; fitCams(); }
   function camFollow(o = {}) { Object.assign(rig, { mode: 'follow' }, o); cam = persp; persp.fov = rig.fov; fitCams(); }
   function camTarget(x, y = 0, z = 0, snap) { rig.tx = x; rig.ty = y; rig.tz = z; if (snap) { rig.cx = x; rig.cy = y; rig.cz = z; } }
@@ -427,17 +429,22 @@ vec3 shade(vec3 base, vec3 m, float spec, float rim){
   const shakeOf = () => (typeof shake === 'number' ? shake : 0);
   function updateCam(dt) {
     const k = 1 - Math.exp(-rig.lag * dt);
+    rig.kick *= Math.exp(-7 * dt); rig.intro = Math.max(0, rig.intro - dt / rig.introDur); const ie = rig.intro * rig.intro * (3 - 2 * rig.intro);
+    const yaw0 = rig.yaw; rig.yaw = yaw0 + ie * 0.9;
     rig.cx += (rig.tx - rig.cx) * k; rig.cy += (rig.ty - rig.cy) * k; rig.cz += (rig.tz - rig.cz) * k;
     const sh = shakeOf() * rig.shakeK, jx = (Math.random() - 0.5) * sh, jy = (Math.random() - 0.5) * sh;
     if (rig.mode === 'diorama') {
       const cp = Math.cos(rig.pitch), d = rig.dist;
       ortho.position.set(rig.cx + Math.sin(rig.yaw) * cp * d, rig.cy + Math.sin(rig.pitch) * d, rig.cz + Math.cos(rig.yaw) * cp * d);
       ortho.lookAt(rig.cx, rig.cy, rig.cz); ortho.translateX(jx); ortho.translateY(jy);
+      const z = (1 - ie * 0.35) * (1 + rig.kick * 0.05); if (Math.abs(ortho.zoom - z) > 1e-4) { ortho.zoom = z; ortho.updateProjectionMatrix(); }
     } else if (rig.mode === 'follow') {
-      persp.position.set(rig.cx + Math.sin(rig.yaw) * rig.back, rig.cy + rig.height, rig.cz + Math.cos(rig.yaw) * rig.back);
+      const bk = rig.back * (1 + ie * 1.4) + rig.spd * 0.12, ht = rig.height * (1 + ie * 1.1);
+      persp.position.set(rig.cx + Math.sin(rig.yaw) * bk, rig.cy + ht, rig.cz + Math.cos(rig.yaw) * bk);
+      const fv = rig.fov + rig.spd * 0.5 + rig.kick * 6; if (Math.abs(persp.fov - fv) > 1e-3) { persp.fov = fv; persp.updateProjectionMatrix(); }
       persp.lookAt(rig.cx - Math.sin(rig.yaw) * rig.look, rig.cy + 0.6, rig.cz - Math.cos(rig.yaw) * rig.look); persp.translateX(jx); persp.translateY(jy);
     }
-    G.uFocus.value.set(rig.cx, rig.cy, rig.cz);
+    G.uFocus.value.set(rig.cx, rig.cy, rig.cz); rig.yaw = yaw0;
   }
   const _v = { v: null };
   function toScreen(x, y, z) {                       // world -> CSS px on the 2D canvas, null when behind the camera / far off-screen
@@ -544,7 +551,7 @@ vec3 shade(vec3 base, vec3 m, float spec, float rim){
     queued = false; if (!api.ok) return;
     const tn = performance.now(); prep(); const dt = fdt;
     const tt = now(); G.uTime.value = tt; G.uBoil.value = Math.floor(tt * (api.boilFps || 10));
-    animBodies(dt); stepPools(dt);
+    animBodies(dt); stepPools(dt); litFrame();
     if (frames === 0) for (const [k, p] of gprev) if (tt - p.seen > 3) gprev.delete(k);
     SH.count = Math.min(200, shN); SH.visible = SH.count > 0; SH.instanceMatrix.needsUpdate = SH.instanceColor.needsUpdate = SH.geometry.attributes.iA.needsUpdate = true;
     GH.count = ghN; GH.visible = ghN > 0; GH.instanceMatrix.needsUpdate = GH.instanceColor.needsUpdate = GH.geometry.attributes.iA.needsUpdate = true;
@@ -589,11 +596,141 @@ vec3 shade(vec3 base, vec3 m, float spec, float rim){
   function clear2d() { if (!api.ok) return; ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, cv.width, cv.height); ctx.restore(); }
   if (typeof GAME === 'object' && !GAME.backdrop) GAME.backdrop = clear2d;
 
+
+  // ---------- LIT: real light for a "pro" toy look (sun + soft shadows, sky light, studio reflections, PBR materials, glTF models) ----------
+  // Call W3.lit() once inside W3.go(). Built-in three materials then get tone mapping + sRGB in their own shader (litify), so they sit
+  // next to the matcap materials (hex in = pixels out) without fighting the post pass. Matcap bodies cast real shadows too.
+  const LIT = { on: false, o: {}, sun: null, hemi: null, catcher: null, cache: new Map(), loader: null, done: new WeakMap() };
+  const lin = h => new T.Color(...hexv(h)).convertSRGBToLinear();
+  const TONE = 'vec3 w3tone(vec3 c){ c *= W3EXPO; c = clamp((c*(2.51*c+0.03))/(c*(2.43*c+0.59)+0.14), 0.0, 1.0); return mix(12.92*c, 1.055*pow(c, vec3(1.0/2.4)) - 0.055, step(0.0031308, c)); }';
+  function litify(m, o = {}) {
+    if (LIT.done.has(m)) return m; LIT.done.set(m, 1);
+    m.toneMapped = false; const wind = o.wind || 0, expo = (o.exposure ?? LIT.o.exposure ?? 1).toFixed(3);
+    m.onBeforeCompile = sh => {
+      sh.fragmentShader = sh.fragmentShader.replace('void main() {', TONE.replace('W3EXPO', expo) + '\nvoid main() {')
+        .replace('#include <dithering_fragment>', '#include <dithering_fragment>\n  gl_FragColor.rgb = w3tone(gl_FragColor.rgb);');
+      if (wind) { sh.uniforms.uTime = G.uTime;
+        sh.vertexShader = 'uniform float uTime;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+  { vec3 ip = vec3(0.0);
+    #ifdef USE_INSTANCING
+    ip = instanceMatrix[3].xyz;
+    #endif
+    float hg = max(0.0, transformed.y), ph = uTime * 1.6 + ip.x * 0.37 + ip.z * 0.53;
+    transformed.x += sin(ph) * hg * hg * ${wind.toFixed(3)} * 0.06; transformed.z += cos(ph * 0.83) * hg * hg * ${wind.toFixed(3)} * 0.04; }`); }
+    };
+    m.customProgramCacheKey = () => 'w3lit' + expo + 'w' + wind;
+    return m;
+  }
+  // PBR materials (lit). col is a 6-digit hex like the rest of the pack.
+  MAT.toy = (col, o = {}) => litify(new T.MeshPhysicalMaterial({ color: lin(col), roughness: o.rough ?? 0.42, metalness: o.metal ?? 0, clearcoat: o.coat ?? 0.6, clearcoatRoughness: 0.22, flatShading: !!o.flat, vertexColors: !!o.vc, envMapIntensity: o.env ?? 1 }), o);
+  MAT.gel = (col, o = {}) => litify(new T.MeshPhysicalMaterial({ color: lin(col), roughness: o.rough ?? 0.1, transmission: o.trans ?? 0.9, thickness: o.thick ?? 1.2, ior: 1.36,
+    attenuationColor: lin(col), attenuationDistance: o.depth ?? 0.5, clearcoat: 1, clearcoatRoughness: 0.06, specularIntensity: 1, envMapIntensity: 1.3 }), o);
+  MAT.plain = (col, o = {}) => litify(new T.MeshStandardMaterial({ color: lin(col), roughness: o.rough ?? 0.9, flatShading: !!o.flat, vertexColors: !!o.vc }), o);
+  function envFrom(L, o) {                               // soft studio reflections tinted by the look: sky dome + key softbox top-left + rim panel
+    const es = new T.Scene(), V = h => { const c = lin(h); return new T.Vector3(c.r, c.g, c.b); };
+    es.add(new T.Mesh(new T.SphereGeometry(50, 32, 16), new T.ShaderMaterial({ side: T.BackSide, uniforms: { a: { value: V(L.sky[0]) }, b: { value: V(L.sky[1]) }, c: { value: V(L.ground) } },
+      vertexShader: 'varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: 'uniform vec3 a, b, c; varying vec3 vP; void main(){ float y = vP.y; vec3 k = y > 0.0 ? mix(b, a, pow(y, 0.6)) : mix(b, c * 0.5, pow(-y, 0.4)); gl_FragColor = vec4(k, 1.0); }' })));
+    const panel = (x, y, z, w, h, k) => { const m = new T.Mesh(new T.PlaneGeometry(w, h), new T.MeshBasicMaterial({ color: new T.Color(k, k * 0.97, k * 0.9), side: T.DoubleSide })); m.position.set(x, y, z); m.lookAt(0, 0, 0); es.add(m); };
+    panel(-22, 28, 14, 26, 16, o.key ?? 5); panel(26, 10, -14, 12, 24, o.rim ?? 1.8);
+    const pm = new T.PMREMGenerator(R), tex = pm.fromScene(es, 0.03).texture; pm.dispose(); return tex;
+  }
+  function lit(o = {}) {
+    if (!R || LIT.on) return; LIT.on = true; LIT.o = o; const L = api.pal;
+    R.shadowMap.enabled = true; R.shadowMap.type = T.PCFShadowMap;
+    scene.environment = envFrom(L, o);
+    LIT.hemi = new T.HemisphereLight(lin(L.sky[0]), lin(L.ground), o.sky ?? 0.7); scene.add(LIT.hemi);
+    const s = LIT.sun = new T.DirectionalLight(new T.Color(1, 0.92, 0.8), o.sun ?? 2.6); s.castShadow = true;
+    const res = o.shadowRes || 1024; s.shadow.mapSize.set(res, res); s.shadow.bias = -0.0005; s.shadow.normalBias = 0.04; s.shadow.radius = 5; s.shadow.blurSamples = 12;
+    scene.add(s, s.target);
+    if (o.catcher !== false) {                           // shadow catcher: real shadows on whatever ground the game draws at y = groundY
+      const g = new T.PlaneGeometry(400, 400); g.rotateX(-Math.PI / 2);
+      LIT.catcher = new T.Mesh(g, new T.ShadowMaterial({ color: new T.Color(...hexv(L.ink)), opacity: o.shadowA ?? 0.3, depthWrite: false }));
+      LIT.catcher.position.y = (o.groundY ?? 0) + 0.004; LIT.catcher.receiveShadow = true; LIT.catcher.renderOrder = -3; scene.add(LIT.catcher);
+    }
+    for (const b of bodies) { b.traverse(m => { if (m.isMesh) m.castShadow = true; }); B(b).shadow *= 0.5; }
+  }
+  function litFrame() {
+    if (!LIT.on) return; const s = LIT.sun, y = rig.yaw, rx = Math.cos(y), rz = -Math.sin(y), bx = Math.sin(y), bz = Math.cos(y);
+    const sh = LIT.o.sunHeight ?? 10; s.position.set(rig.cx - rx * 11 + bx * 2, rig.cy + sh, rig.cz - rz * 11 + bz * 2); s.target.position.set(rig.cx, rig.cy, rig.cz);
+    const e = LIT.o.shadowSize ?? rig.size * (rig.mode === 'follow' ? 1.4 : 0.85), c = s.shadow.camera;
+    if (c.right !== e) { Object.assign(c, { left: -e, right: e, top: e, bottom: -e, near: 0.5, far: 70 }); c.updateProjectionMatrix(); }
+  }
+  // ---------- models: glTF/GLB from the game folder (made in Blender, generated, or CC0 library) with an instant fallback ----------
+  const GLTF_URL = 'https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/loaders/GLTFLoader.js/+esm';
+  function loadGLTF(url) {
+    if (!LIT.cache.has(url)) LIT.cache.set(url, (LIT.loader || (LIT.loader = import(GLTF_URL).then(m => new m.GLTFLoader())))
+      .then(ld => new Promise((res, rej) => ld.load(url, g => res(g.scene), undefined, rej))));
+    return LIT.cache.get(url);
+  }
+  function fitModel(m, o) {                              // scale to o.height (or o.size = largest side), centre on x/z, feet on y = 0
+    const bb = new T.Box3().setFromObject(m), sz = bb.getSize(new T.Vector3());
+    const k = o.height ? o.height / (sz.y || 1) : o.size ? o.size / Math.max(sz.x, sz.y, sz.z, 1e-6) : 1;
+    m.scale.multiplyScalar(k); const c = bb.getCenter(new T.Vector3());
+    m.position.set(-c.x * k, -bb.min.y * k, -c.z * k); const w = new T.Group(); w.add(m); return w;
+  }
+  function model(url, o = {}) {
+    const root = new T.Group(); scene.add(root); const h = o.height || o.size || 1;
+    let fb = null;
+    if (o.fallback !== false) { fb = new T.Mesh(o.fallback || GEO.rbox(0.8, 1, 0.8, 0.18, 3), MAT.toy(o.col || api.pal.p2 || '#cccccc'));
+      fb.scale.setScalar(h); fb.position.y = h * 0.5; fb.castShadow = fb.receiveShadow = true; root.add(fb); }
+    loadGLTF(url).then(src => {
+      const m = fitModel(src.clone(true), o);
+      m.traverse(c => { if (!c.isMesh) return; c.castShadow = o.cast ?? true; c.receiveShadow = o.receive ?? true;
+        const mats = Array.isArray(c.material) ? c.material : [c.material];
+        mats.forEach(mt => { if (o.tint && mt.color) mt.color.multiply(lin(o.tint)); if (o.coat && 'clearcoat' in mt) mt.clearcoat = o.coat; litify(mt, o); }); });
+      if (fb) root.remove(fb); root.add(m); root.userData.loaded = true; if (o.onload) o.onload(root, m);
+    }).catch(e => console.warn('world3d: model failed, keeping the fallback', url, e));
+    return root;
+  }
+  // ---------- set dressing: procedural low-poly props, instanced, lit, swaying in the wind ----------
+  function merge(parts) {                                // [[geo, hexColour], ...] -> one non-indexed geometry with vertex colours
+    const P = [], N = [], C = [];
+    for (const [g0, col] of parts) { const g = g0.index ? g0.toNonIndexed() : g0; g.computeVertexNormals(); const c = lin(col);
+      P.push(...g.attributes.position.array); N.push(...g.attributes.normal.array); for (let i = 0; i < g.attributes.position.count; i++) C.push(c.r, c.g, c.b); }
+    const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(N, 3)); g.setAttribute('color', new T.Float32BufferAttribute(C, 3)); return g;
+  }
+  const jitter = (g, a, seed = 1) => { const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const k = Math.sin(i * 12.9898 + seed * 78.233) * 43758.5453 % 1; p.setXYZ(i, p.getX(i) * (1 + k * a), p.getY(i) * (1 + k * a * 0.6), p.getZ(i) * (1 - k * a)); } return g; };
+  const PROPS = {
+    tree:  c => merge([[new T.CylinderGeometry(0.09, 0.14, 0.9, 6).translate(0, 0.45, 0), c.trunk || '#8a5a3c'], [jitter(new T.IcosahedronGeometry(0.62, 1), 0.12).translate(0, 1.35, 0), c.leaf || '#5fb36b'], [jitter(new T.IcosahedronGeometry(0.42, 1), 0.15, 3).translate(0.28, 1.05, 0.12), c.leaf2 || c.leaf || '#4fa35e']]),
+    pine:  c => merge([[new T.CylinderGeometry(0.08, 0.12, 0.6, 6).translate(0, 0.3, 0), c.trunk || '#7a4e34'], [new T.ConeGeometry(0.62, 0.95, 7).translate(0, 0.95, 0), c.leaf || '#3f8f6a'], [new T.ConeGeometry(0.46, 0.8, 7).translate(0, 1.45, 0), c.leaf || '#3f8f6a'], [new T.ConeGeometry(0.3, 0.6, 7).translate(0, 1.9, 0), c.leaf2 || c.leaf || '#4aa478']]),
+    bush:  c => merge([[jitter(new T.IcosahedronGeometry(0.42, 1), 0.15).translate(0, 0.3, 0), c.leaf || '#68b86d'], [jitter(new T.IcosahedronGeometry(0.3, 1), 0.15, 2).translate(0.32, 0.22, 0.1), c.leaf2 || c.leaf || '#5aa862']]),
+    rock:  c => merge([[jitter(new T.DodecahedronGeometry(0.5, 0), 0.25).scale(1, 0.7, 1).translate(0, 0.28, 0), c.rock || '#9d93a8']]),
+    grass: c => merge([0, 1, 2, 3].map(i => [new T.ConeGeometry(0.05, 0.45 + i * 0.08, 4).translate(Math.cos(i * 1.7) * 0.1, 0.22 + i * 0.04, Math.sin(i * 1.7) * 0.1), c.leaf || '#7cc46a'])),
+    shroom: c => merge([[new T.CylinderGeometry(0.09, 0.12, 0.35, 8).translate(0, 0.17, 0), c.stem || '#f3e6cf'], [new T.SphereGeometry(0.3, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.75, 1).translate(0, 0.33, 0), c.cap || '#e5484d']]),
+    crystal: c => merge([[new T.OctahedronGeometry(0.3, 0).scale(0.7, 1.6, 0.7).translate(0, 0.45, 0), c.gem || '#8fd3ff'], [new T.OctahedronGeometry(0.2, 0).scale(0.7, 1.4, 0.7).rotateZ(0.4).translate(0.22, 0.25, 0), c.gem || '#8fd3ff']]),
+  };
+  function scatter(kind, list, o = {}) {                 // list: [{x, z, y?, s?, ry?}] -> ONE instanced draw call; trees/bushes/grass sway
+    const geo = PROPS[kind](o.colors || {}), wind = o.wind ?? ({ tree: 1, pine: 0.7, bush: 0.6, grass: 2.2 }[kind] || 0);
+    const mat = MAT.toy('#ffffff', { vc: true, flat: o.flat ?? (kind !== 'grass'), rough: o.rough ?? (kind === 'crystal' ? 0.15 : 0.62), coat: kind === 'crystal' ? 1 : 0.15, wind });
+    const im = new T.InstancedMesh(geo, mat, list.length); const m = new T.Matrix4(), q = new T.Quaternion(), e = new T.Euler();
+    list.forEach((p, i) => { const sc = p.s ?? 1; m.compose(new T.Vector3(p.x || 0, p.y || 0, p.z || 0), q.setFromEuler(e.set(0, p.ry ?? (i * 2.39996), 0)), new T.Vector3(sc, sc * (p.sy ?? 1), sc)); im.setMatrixAt(i, m); });
+    im.castShadow = o.cast ?? kind !== 'grass'; im.receiveShadow = true; im.computeBoundingSphere(); scene.add(im); return im;
+  }
+  // ---------- motes: drifting glints around the camera target (GPU only, one draw call) ----------
+  function motes(n = 70, o = {}) {
+    const box = o.box || [rig.size * 1.8, 5, rig.size * 1.8], pos = new Float32Array(n * 3), sd = new Float32Array(n);
+    for (let i = 0; i < n; i++) { pos[i * 3] = Math.random() * box[0]; pos[i * 3 + 1] = Math.random() * box[1]; pos[i * 3 + 2] = Math.random() * box[2]; sd[i] = Math.random(); }
+    const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(pos, 3)); g.setAttribute('aS', new T.BufferAttribute(sd, 1));
+    const m = new T.ShaderMaterial({ transparent: true, depthWrite: false, blending: T.AdditiveBlending,
+      uniforms: { uTime: G.uTime, uFocus: G.uFocus, uBox: { value: new T.Vector3(...box) }, uCol: { value: V3(o.col || '#fff4d6') }, uSize: { value: (o.size || 7) * R.getPixelRatio() } },
+      vertexShader: `uniform float uTime, uSize; uniform vec3 uFocus, uBox; attribute float aS; varying float vA;
+        void main(){ vec3 p = position + vec3(sin(uTime * 0.3 + aS * 6.0) * 0.7, uTime * 0.12 * (0.4 + aS), cos(uTime * 0.23 + aS * 4.0) * 0.7);
+          p = mod(p - uFocus + uBox * 0.5, uBox) - uBox * 0.5 + uFocus; p.y = mod(position.y + uTime * 0.12 * (0.4 + aS), uBox.y) + 0.2;
+          vA = (0.35 + 0.65 * sin(uTime * 1.7 + aS * 30.0) * 0.5 + 0.5) * smoothstep(0.0, 0.8, p.y) * smoothstep(uBox.y, uBox.y - 1.0, p.y);
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0); gl_PointSize = uSize * (0.5 + aS); }`,
+      fragmentShader: 'uniform vec3 uCol; varying float vA; void main(){ float d = length(gl_PointCoord - 0.5); gl_FragColor = vec4(uCol, smoothstep(0.5, 0.0, d) * vA * 0.8); }' });
+    const pts = new T.Points(g, m); pts.frustumCulled = false; pts.renderOrder = 8; scene.add(pts); return pts;
+  }
+  // lean a body into its motion (forward/back tilt, bank into turns): call every frame with the body's local speeds
+  function lean(b, fwd = 0, side = 0, k = 1) { const u = B(b); u.lx = clamp(fwd * 0.035 * k, -0.35, 0.35); u.lz = clamp(-side * 0.05 * k, -0.45, 0.45); }
+
   api.ready = import(URL3).then(m => { setup(m); api.ok = true; waiters.splice(0).forEach(f => f(api)); return api; })
     .catch(e => { api.failed = true; console.warn('world3d: three.js failed to load, staying 2D', e); return api; });
 
   return Object.assign(api, {
     go(f) { if (api.ok) f(api); else waiters.push(f); },
+    lit, model, loadGLTF, scatter, motes, lean, litify, props: PROPS, lin: h => lin(h),
     mat: MAT, geo: GEO, look, body, jump, land, hit, poke, face, splat, shatter, shadow, ghost, wireGhosts, toScreen, clear2d, captureEnv, hud,
     post: setPost, postOn: () => !!post, matcap, now, bench,
     warm() { if (R) R.compile(scene, cam); },        // compile every material now (call at the end of the world build) so the first splat doesn't hitch
@@ -608,7 +745,8 @@ vec3 shade(vec3 base, vec3 m, float spec, float rim){
       im.computeBoundingSphere(); scene.add(im); if (o.ink) api.inked(im, o.ink === true ? {} : o.ink); return im;
     },
     fog(near, far) { G.uFogN.value = near; G.uFogF.value = far; },
-    cam: { diorama: camDiorama, follow: camFollow, target: camTarget, rig },
+    cam: { diorama: camDiorama, follow: camFollow, target: camTarget, rig,
+      punch(k = 1) { rig.kick += k; }, speed(v) { rig.spd = v; }, intro(sec = 1.6) { rig.intro = 1; rig.introDur = sec; } },
     clearFx() { debris.length = 0; splats.length = 0; },
     setDpr(v) { dprCap = v; onResize(); },
   }) && Object.defineProperties(api, { scene: { get: () => scene }, renderer: { get: () => R }, camera: { get: () => cam }, canvas: { get: () => c3 } }) && api;

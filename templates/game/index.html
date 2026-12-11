@@ -303,6 +303,8 @@ const buzz = p => { if(navigator.vibrate && (!navigator.userActivation || naviga
 // ---------- juice (pack 7): hit-stop, flash, squash, music ----------
 let hitT = 0, flashA = 0, flashC = '#ffffff';
 const hitstop = s => { hitT = Math.max(hitT, s); };                 // freeze the game for s seconds on impact
+let slowK = 1, slowT = 0;
+const slowmo = (k = 0.3, s = 0.7) => { slowK = k; slowT = s; };     // run the game at k speed for s real seconds (deaths, near misses, finales)
 const flash = (c = '#ffffff', a = 0.5) => { flashC = c; flashA = Math.max(flashA, a); };
 const squash = (o, amt = 0.35) => { o.sq = amt; };                   // set on impact/jump; decays in update
 const sqScale = o => { const q = o.sq || 0; return [1 + q, 1 - q]; }; // ctx.scale(...sqScale(o)) when drawing o
@@ -801,7 +803,8 @@ buildModes();
 
 let last = performance.now();
 let frameDt = 1/60;
-function loop(now){ frameDt = (now - last)/1000; const dt = Math.min(0.05, frameDt); last = now; update(dt); draw(); requestAnimationFrame(loop); }
+function loop(now){ frameDt = (now - last)/1000; const dt = Math.min(0.05, frameDt); last = now;
+  if(slowT > 0){ slowT -= dt; if(slowT <= 0) slowK = 1; } update(dt*(slowT > 0 ? slowK : 1)); draw(); requestAnimationFrame(loop); }
 requestAnimationFrame(loop);
 
 // Test hook for automated checks (read-only use): window.__game.state etc.
