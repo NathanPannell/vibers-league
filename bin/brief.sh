@@ -12,5 +12,5 @@ if [ -z "$n" ]; then
   n=$(echo "$left" | shuf -n1)
 fi
 echo "$n" >> "$dealt"; echo "$n" > dryruns/.current
-awk -v n="$n" '/^## [0-9]+\./{on = ($2 == n".")} on && !/^\*\*Twist/ && !/^\*\*Why/' "$f"
+awk -v n="$n" '/^## /{on = 0} /^## [0-9]+\./{on = ($2 == n".")} on && !/^\*\*Twist/ && !/^\*\*Why/' "$f"
 echo; echo "Clock starts now: $(date +%H:%M:%S). Twist at $(date -d '+30 min' +%H:%M:%S): run bin/twist.sh"
