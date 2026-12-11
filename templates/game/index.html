@@ -188,11 +188,13 @@ const THEME = {
   name: '__TITLE__',
   howTo: ['Tap, click or press Space to __VERB__.', '__GOAL__'],
   hint: 'TAP / SPACE = __VERB__',
-  bg: '#0b0d1a', fg: '#ffffff', accent: '#ffd34d', danger: '#e85d5d',
+  bg: '#2b1d5c', fg: '#ffffff', accent: '#ffd34d', danger: '#ff5a6e',
   players: ['#77ccff', '#ff8ad8', '#7fffb0', '#ffb347'],   // 6-digit hex only (alpha is appended)
   key: '__SLUG__',                                          // localStorage prefix
   music: true,                                              // procedural music loop during play (respects mute)
   hintCol: '#cfe',                                          // how-to and hint text colour: make it dark on light (material) backdrops
+  // Polish pass (POLISH below): what makes flat shapes read as a finished game. Tune, don't remove.
+  polish: { grade: 'warm', bloom: 0.45, vignette: 0.45, dust: 24, light: 0.5 },  // grade: 'warm' | 'cool' | 'dusk' | 'none'; 0 turns a pass off
   ui: 'arcade',                                             // UI kit flavor: 'arcade' (chunky outlined) | 'clay' | 'glass' | 'zen' (minimal) | 'canvas' (old plain text). ?ui=zen previews one.
 };
 // Modes shown on the title screen. Remove 'duo' if it doesn't fit the game.
@@ -443,6 +445,100 @@ function text(s, x, y, size, col=THEME.fg, weight=700, align='center'){
 const difficulty = () => Math.min(1, t / 60);            // 0 → 1 over the first minute
 const stars = Array.from({ length: 110 }, () => ({ x: Math.random(), y: Math.random(), s: Math.random()*1.5 + 0.3 }));
 
+// ---------- POLISH: the fastest jump from "flat shapes" to "a real game" ----------
+// Ranked by look gained per minute (see packs/art/STYLES.md): 1 light + grade + vignette, 2 bloom on bright things,
+// 3 contact shadows (things sit ON the world), 4 glossy shapes (gradient body, top highlight, dark rim),
+// 5 motion trails + impact rings, 6 ambient dust for depth. All of it is drawn by the template; GAME just calls:
+//   POLISH.shape(kind, x, y, w, h, col, {shadow, glow})   kind: 'ball' | 'box' | 'gem' | 'pill'  (candy/toy finish)
+//   POLISH.shadow(x, groundY, w)      soft contact shadow       POLISH.trail(obj, col, w)   ribbon behind a moving obj
+//   POLISH.ring(x, y, col, r)         impact shockwave          POLISH.backdrop(top, bottom) lit two-tone sky
+const POLISH = (() => {
+  const P = Object.assign({ grade: 'warm', bloom: 0.45, vignette: 0.45, dust: 24, light: 0.5 }, THEME.polish || {});
+  const shade = (hex, k) => { const n = parseInt(hex.slice(1), 16); let r = n >> 16, g = n >> 8 & 255, b = n & 255;
+    const f = v => Math.round(k < 0 ? v * (1 + k) : v + (255 - v) * k); return `rgb(${f(r)},${f(g)},${f(b)})`; };
+  const GRADE = { warm: ['rgba(255,190,120,.16)', 'rgba(60,20,90,.22)'], cool: ['rgba(150,210,255,.14)', 'rgba(10,30,70,.25)'],
+                  dusk: ['rgba(255,140,170,.16)', 'rgba(40,10,70,.28)'], none: null };
+  const dust = Array.from({ length: P.dust }, () => ({ x: Math.random(), y: Math.random(), z: 0.3 + Math.random()*0.7, p: Math.random()*7 }));
+  const rings = [];
+  let bl = null, blx = null, slow = 0, filterOk = 'filter' in ctx;
+  function backdrop(top, bottom){
+    top = top || shade(THEME.bg, 0.12); bottom = bottom || shade(THEME.bg, -0.55);
+    const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, top); g.addColorStop(1, bottom); ctx.fillStyle = g; ctx.fillRect(-20, -20, W + 40, H + 40);
+    const k = ctx.createRadialGradient(W*0.25, -H*0.05, 0, W*0.25, -H*0.05, Math.max(W, H)*0.75);  // warm key light from top-left
+    k.addColorStop(0, `rgba(255,170,110,${0.45*P.light})`); k.addColorStop(0.5, `rgba(255,120,140,${0.12*P.light})`); k.addColorStop(1, 'rgba(255,120,140,0)');
+    ctx.save(); ctx.globalCompositeOperation = 'screen'; ctx.fillStyle = k; ctx.fillRect(0, 0, W, H); ctx.restore();
+  }
+  function shadow(x, gy, w, a = 0.35){
+    ctx.save(); ctx.translate(x, gy); ctx.scale(1, 0.28);
+    const g = ctx.createRadialGradient(0, 0, 0, 0, 0, w*0.6); g.addColorStop(0, `rgba(10,5,25,${a})`); g.addColorStop(1, 'rgba(10,5,25,0)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, w*0.6, 0, 7); ctx.fill(); ctx.restore();
+  }
+  function path(kind, w, h){
+    ctx.beginPath();
+    if(kind === 'ball') ctx.ellipse(0, 0, w/2, h/2, 0, 0, 7);
+    else if(kind === 'gem'){ ctx.moveTo(0, -h/2); ctx.lineTo(w/2, -h*0.1); ctx.lineTo(w*0.3, h/2); ctx.lineTo(-w*0.3, h/2); ctx.lineTo(-w/2, -h*0.1); ctx.closePath(); }
+    else ctx.roundRect(-w/2, -h/2, w, h, kind === 'pill' ? Math.min(w, h)/2 : Math.min(w, h)*0.24);
+  }
+  function shape(kind, x, y, w, h, col, o = {}){
+    if(o.shadow !== false) shadow(x, o.ground !== undefined ? o.ground : y + h*0.55, w*1.1, 0.3);
+    ctx.save(); ctx.translate(x, y); if(o.rot) ctx.rotate(o.rot); if(o.sq) ctx.scale(1 + o.sq, 1 - o.sq);
+    if(o.glow){ ctx.shadowColor = col; ctx.shadowBlur = w*0.5; }
+    const lw = Math.max(2, Math.min(w, h)*0.08);
+    path(kind, w, h); ctx.fillStyle = shade(col, -0.55); ctx.fill();                                   // dark rim
+    ctx.shadowBlur = 0;
+    ctx.save(); ctx.scale(1 - lw*2/w, 1 - lw*2/h); path(kind, w, h);
+    const g = ctx.createLinearGradient(0, -h/2, 0, h/2); g.addColorStop(0, shade(col, 0.28)); g.addColorStop(0.55, col); g.addColorStop(1, shade(col, -0.25));
+    ctx.fillStyle = g; ctx.fill(); ctx.restore();                                                    // lit body
+    ctx.save(); path(kind, w, h); ctx.clip();
+    ctx.fillStyle = 'rgba(255,255,255,.45)'; ctx.beginPath(); ctx.ellipse(-w*0.12, -h*0.28, w*0.3, h*0.13, -0.25, 0, 7); ctx.fill();   // highlight
+    ctx.fillStyle = 'rgba(0,0,0,.12)'; ctx.fillRect(-w, h*0.22, w*2, h);                              // bounce shade
+    ctx.restore(); ctx.restore();
+  }
+  function trail(o, col, w){
+    const tr = o._tr || (o._tr = []); tr.push(o.x, o.y); if(tr.length > 24) tr.splice(0, 2);
+    if(tr.length < 4) return;
+    ctx.save(); ctx.lineCap = 'round'; ctx.globalCompositeOperation = 'lighter';
+    for(let i = 2; i < tr.length; i += 2){ const k = i / tr.length; ctx.strokeStyle = col; ctx.globalAlpha = k*0.22; ctx.lineWidth = w*(0.35 + 0.65*k);
+      ctx.beginPath(); ctx.moveTo(tr[i-2], tr[i-1]); ctx.lineTo(tr[i], tr[i+1]); ctx.stroke(); }
+    ctx.restore();
+  }
+  function ring(x, y, col = '#fff', r = U*8){ rings.push({ x, y, col, r, t: 0 }); }
+  function particles(list){                                                                          // round, glowing, shrinking
+    ctx.save(); ctx.globalCompositeOperation = 'lighter';
+    for(const p of list){ const k = Math.max(0, Math.min(1, p.life*1.6)); ctx.globalAlpha = k; ctx.fillStyle = p.col;
+      ctx.beginPath(); ctx.arc(p.x, p.y, U*0.55*(0.4 + k), 0, 7); ctx.fill(); }
+    ctx.restore();
+  }
+  function world(dt){                                                                                // drawn after the game, under the post pass
+    for(const r of rings){ r.t += dt; const k = r.t / 0.4; if(k > 1) continue;
+      ctx.strokeStyle = r.col; ctx.globalAlpha = 1 - k; ctx.lineWidth = U*1.2*(1 - k);
+      ctx.beginPath(); ctx.arc(r.x, r.y, r.r*(0.3 + k*1.1), 0, 7); ctx.stroke(); }
+    ctx.globalAlpha = 1; for(let i = rings.length - 1; i >= 0; i--) if(rings[i].t > 0.4) rings.splice(i, 1);
+    const now = performance.now()/1000;
+    for(const d of dust){ const x = ((d.x + now*0.006*d.z) % 1)*W, y = ((d.y + Math.sin(now*0.3 + d.p)*0.01 - now*0.004*d.z + 1) % 1)*H;
+      ctx.globalAlpha = 0.12 + 0.18*d.z*(0.5 + 0.5*Math.sin(now*1.3 + d.p)); ctx.fillStyle = '#fff';
+      ctx.beginPath(); ctx.arc(x, y, U*0.25*d.z + 0.6, 0, 7); ctx.fill(); }
+    ctx.globalAlpha = 1;
+  }
+  function post(frameMs){
+    if(frameMs > 24) slow = Math.min(90, slow + 1); else slow = Math.max(0, slow - 0.2);
+    const cheap = slow > 60;                                                                          // phone struggling: drop bloom first
+    if(P.bloom > 0 && filterOk && !cheap){                                                           // bloom: bright parts, blurred, added back
+      const w = Math.max(1, cv.width >> 2), h = Math.max(1, cv.height >> 2);
+      if(!bl || bl.width !== w || bl.height !== h){ bl = document.createElement('canvas'); bl.width = w; bl.height = h; blx = bl.getContext('2d'); }
+      blx.globalCompositeOperation = 'copy'; blx.filter = 'brightness(.75) contrast(2.2) saturate(1.3) blur(3px)'; blx.drawImage(cv, 0, 0, w, h); blx.filter = 'none';
+      ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = P.bloom; ctx.drawImage(bl, 0, 0, W, H); ctx.restore();
+    }
+    const gr = GRADE[P.grade];
+    if(gr){ ctx.save(); ctx.globalCompositeOperation = 'soft-light';                                  // grade: warm/cool light on top, tinted shadows below
+      const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, gr[0]); g.addColorStop(1, gr[1]); ctx.fillStyle = g; ctx.globalAlpha = 1; ctx.fillRect(0, 0, W, H); ctx.restore(); }
+    if(P.vignette > 0){ const v = ctx.createRadialGradient(CX, CY*0.95, Math.min(W, H)*0.35, CX, CY, Math.hypot(W, H)*0.62);
+      v.addColorStop(0, 'rgba(8,4,20,0)'); v.addColorStop(1, `rgba(8,4,20,${P.vignette})`); ctx.fillStyle = v; ctx.fillRect(0, 0, W, H); }
+  }
+  return { P, backdrop, shadow, shape, trail, ring, particles, world, post, shade };
+})();
+if(THEME.polish) cv.style.filter = 'saturate(1.12) contrast(1.05)';   // cheap global grade on the GPU compositor
+
 // ===================================================================
 // GAME: the only section that changes per game. Keep the interface:
 // newPlayer(i, n) → per-player fields · init() · press(p) · update(dt) · draw()
@@ -454,29 +550,29 @@ const GAME = {
   newPlayer(i, n){ return { lane: i === 0 ? 1 : 3, x: 0, y: 0 }; },
   init(){ this.objs = []; this.spawnT = 0.5; },
   laneX(l){ return CX + (l - 2) * U*16; },
-  press(p){ p.lane = (p.lane + 1) % 5; squash(p, 0.35); burst(this.laneX(p.lane), H - U*12, p.col, 5, 0.6); },
+  press(p){ p.lane = (p.lane + 1) % 5; squash(p, 0.35); burst(this.laneX(p.lane), H - U*22, p.col, 5, 0.6); POLISH.ring(this.laneX(p.lane), H - U*22, p.col, U*5); },
   update(dt){
     const d = difficulty();
     this.spawnT -= dt;
     if(this.spawnT <= 0){ this.objs.push({ lane: rng()*5 | 0, y: -U*5, v: U*(30 + d*45) }); this.spawnT = 0.6 - d*0.35; }
-    for(const p of players){ p.x += (this.laneX(p.lane) - p.x) * Math.min(1, dt*18); p.y = H - U*12; p.sq = Math.max(0, p.sq - dt*3); }
+    for(const p of players){ p.x += (this.laneX(p.lane) - p.x) * Math.min(1, dt*18); p.y = H - U*22; p.sq = Math.max(0, p.sq - dt*3); }
     for(const o of this.objs){
       o.y += o.v*dt;
       for(const p of players){
         if(!p.alive || p.remote || o.hit) continue;
-        if(o.lane === p.lane && Math.abs(o.y - p.y) < U*5){ o.hit = true; if(p.inv > 0) continue; burst(p.x, p.y, THEME.danger, 30, 1.5); kill(p); }
+        if(o.lane === p.lane && Math.abs(o.y - p.y) < U*5){ o.hit = true; if(p.inv > 0) continue; burst(p.x, p.y, THEME.danger, 30, 1.5); POLISH.ring(p.x, p.y, THEME.danger, U*12); kill(p); }
       }
       if(!o.done && o.y > H - U*6){ o.done = true; for(const p of players) if(p.alive && !p.remote){ p.combo++; addScore(p, 1); } if(players.some(p => p.alive)) sfx.point(1); }
     }
     this.objs = this.objs.filter(o => o.y < H + U*10 && !o.hit);
   },
   draw(){
-    for(let l = 0; l < 5; l++){ ctx.fillStyle = 'rgba(255,255,255,0.04)'; ctx.fillRect(this.laneX(l) - U*7, 0, U*14, H); }
-    for(const o of this.objs){ ctx.fillStyle = THEME.danger; ctx.fillRect(this.laneX(o.lane) - U*5, o.y - U*3, U*10, U*6); }
-    for(const p of players){ if(!p.alive) continue; ctx.fillStyle = p.col; ctx.shadowColor = p.col; ctx.shadowBlur = U*3;
-      ctx.save(); ctx.translate(p.x, p.y); ctx.scale(...sqScale(p)); ctx.globalAlpha = p.remote ? 0.6 : 1;
-      ctx.beginPath(); ctx.arc(0, 0, U*3.2, 0, Math.PI*2); ctx.fill(); ctx.restore(); ctx.shadowBlur = 0;
-      if(players.length > 1) text(p.id, p.x, p.y + 1, Math.max(10, U*3), THEME.bg, 800); }
+    for(let l = 0; l < 5; l++){ ctx.fillStyle = l % 2 ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.06)'; ctx.fillRect(this.laneX(l) - U*7, 0, U*14, H); }
+    for(const o of this.objs){ o.x = this.laneX(o.lane);
+      POLISH.shape('box', o.x, o.y, U*10, U*7, THEME.danger, { ground: o.y + U*5.5, rot: Math.sin(o.y*0.02)*0.08 }); }
+    for(const p of players){ if(!p.alive) continue; ctx.globalAlpha = p.remote ? 0.6 : 1;
+      POLISH.trail(p, p.col, U*5); POLISH.shape('ball', p.x, p.y, U*6.6, U*6.6, p.col, { ground: p.y + U*4, sq: p.sq, glow: true }); ctx.globalAlpha = 1;
+      if(players.length > 1) text(p.id, p.x, p.y + 1, Math.max(10, U*3), '#fff', 800); }
   },
 };
 
@@ -507,11 +603,14 @@ function draw(){
   ctx.fillStyle = THEME.bg; ctx.fillRect(0, 0, W, H);
   if(shake) ctx.translate((Math.random() - 0.5)*shake, (Math.random() - 0.5)*shake);
   if(GAME.backdrop) GAME.backdrop();                       // optional: the game's own background on every screen (title too)
+  else if(THEME.polish) POLISH.backdrop();
   else for(const s of stars){ ctx.fillStyle = `rgba(255,255,255,${0.2 + s.s*0.25})`; ctx.fillRect(s.x*W, s.y*H, s.s, s.s); }
   if(state !== 'title') GAME.draw();
-  for(const p of parts){ ctx.globalAlpha = Math.max(0, p.life); ctx.fillStyle = p.col; ctx.fillRect(p.x - U*0.4, p.y - U*0.4, U*0.8, U*0.8); }
+  if(THEME.polish){ POLISH.particles(parts); POLISH.world(frameDt); }
+  else for(const p of parts){ ctx.globalAlpha = Math.max(0, p.life); ctx.fillStyle = p.col; ctx.fillRect(p.x - U*0.4, p.y - U*0.4, U*0.8, U*0.8); }
   for(const f of floats){ ctx.globalAlpha = Math.min(1, f.life*2); text(f.s, f.x, f.y, Math.max(13, U*2.6), f.col); }
   ctx.globalAlpha = 1; ctx.restore();
+  if(THEME.polish) POLISH.post(frameDt*1000);
   if(flashA > 0){ ctx.globalAlpha = flashA; ctx.fillStyle = flashC; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1; }
 
   const online = players.some(q => q.remote);
@@ -627,7 +726,8 @@ function uiFrame(online){
 buildModes();
 
 let last = performance.now();
-function loop(now){ const dt = Math.min(0.05, (now - last)/1000); last = now; update(dt); draw(); requestAnimationFrame(loop); }
+let frameDt = 1/60;
+function loop(now){ frameDt = (now - last)/1000; const dt = Math.min(0.05, frameDt); last = now; update(dt); draw(); requestAnimationFrame(loop); }
 requestAnimationFrame(loop);
 
 // Test hook for automated checks (read-only use): window.__game.state etc.

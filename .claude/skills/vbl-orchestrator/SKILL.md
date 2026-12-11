@@ -37,6 +37,8 @@ Kit: `C:\repo\vibers-league-workspace\vibers-league` (`bin/`, this skill). Game 
    - "Only your own files. Never index.html or assets.js. Publish with publish.sh, report in one line per version."
 5. **Add each file to `assets.js`** as its v0 lands (CSS in the `css` list), then publish and ship it.
 
+**Style bar:** `packs/art/STYLES.md` lists the five looks the biggest mobile games use and the polish ranking. Brief every agent with its row's reference games, and keep the template's `POLISH` pass on top of whatever they draw.
+
 ## Schedule (clock = `node bin/track.mjs now`)
 
 | Clock | Every asset agent |

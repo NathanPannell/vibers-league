@@ -57,7 +57,7 @@ Read `packs/README.md` before using one: what each needs at the bell, how long i
 ## The user's taste and how to report (from the dry-run 01–04 post-mortem)
 
 - **Simple beats rich.** One intuitive mechanic, like dry runs 01–02. Take the brief's verb, not its story; no story building.
-- **Look:** right after the brief, propose 2D, 2.5D or 3D plus one striking art style or texture that fits it (pick from 2–3 options). Visually intriguing with a high ceiling. **Never pixel art.**
+- **Look:** right after the brief, propose 2D, 2.5D or 3D plus one striking art style or texture that fits it (pick from 2–3 options). Visually intriguing with a high ceiling. **Never pixel art.** Pick from the five looks in [packs/art/STYLES.md](packs/art/STYLES.md) (toy 3D, glossy candy 2D, alive materials, flat silhouette + atmosphere, illustrated cozy). Draw every object with `POLISH.shape` + a contact shadow from the first version; the template's polish pass (light, grade, bloom, vignette, dust) is on by default via `THEME.polish`.
 - **After the twist, one cohesive loop.** The twist changes one word of the loop sentence, not the setting. At most one setting change after 30:00.
 - **No clutter.** Score plus at most one line or meter on screen. Communicate events with a sound and a small effect at the moment they happen, not with trackers.
 - **Every time you add something, name what it replaces, or push back.**
