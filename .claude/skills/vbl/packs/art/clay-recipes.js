@@ -10,7 +10,7 @@ window.CLAY_RECIPES = (() => {
   // ---------------- fox: round body, big head with cheek tufts, tapered snout, glossy eyes, dark socks and ear tips, bushy tail ----------------
   R.fox = (o = {}) => {
     const OR = o.fur || '#f47b2c', DEEP = o.deep || '#d6561c', CR = o.cream || '#fff0db', DK = o.dark || '#3b2633', PK = '#ffb4ae', INK = '#1d1420';
-    const K = CLAY.kit({ look: o.look || 'clay', boil: o.boil, prints: o.prints ?? 0.45 });
+    const K = CLAY.kit({ look: o.look || 'plush', boil: o.boil });
     K.bone('body', null, [0, 0.28, 0]).bone('head', 'body', [0, 0.72, 0.02])
      .bone('earL', 'head', [0.2, 1.28, -0.02]).bone('earR', 'head', [-0.2, 1.28, -0.02])
      .bone('eyeL', 'head', [0.16, 1.06, 0.35]).bone('eyeR', 'head', [-0.16, 1.06, 0.35]).bone('mouth', 'head', [0, 0.855, 0.45])
@@ -24,10 +24,17 @@ window.CLAY_RECIPES = (() => {
     // head
     K.ell('head', [0.43, 0.36, 0.37], { at: [0, 1.02, 0.02], seg: [36, 26],
       deform: (x, y, z, q) => [q[0] * (1 + 0.06 * Math.max(0, -y)), q[1] * (1 - 0.06 * Math.max(0, z)), q[2]],
-      col: (x, y, z) => mix(mix(OR, DEEP, ss(1.15, 1.36, y) * 0.45), CR, ss(0.14, 0.3, z) * ss(1.02, 0.9, y) + ss(0.3, 0.4, Math.abs(x)) * ss(0.98, 0.86, y)) });
-    for (const sx of [1, -1]) K.ell('head', [0.12, 0.07, 0.1], { at: [sx * 0.37, 0.88, 0.08], rot: [0, -sx * 0.3, -sx * 0.45], seg: [20, 12],     // cheek tufts: soft teardrops
-      deform: (x, y, z, q) => { const f = Math.max(0, x * sx); return [q[0] * (1 + 0.25 * f), q[1] * (1 - 0.55 * f) - 0.03 * f, q[2] * (1 - 0.4 * f)]; },
-      col: (x, y, z) => mix(OR, CR, ss(0.3, 0.46, Math.abs(x))) });
+      col: (x, y, z) => mix(mix(OR, DEEP, Math.max(ss(1.15, 1.36, y) * 0.45, ss(-0.1, -0.34, z) * 0.35)), CR, ss(0.14, 0.3, z) * ss(1.02, 0.9, y) + ss(0.3, 0.4, Math.abs(x)) * ss(0.98, 0.86, y)) });
+    const fluff = (bone, at, r, rot, col) => K.ell(bone, r, { at, rot, seg: [20, 14], col,       // a soft fur tuft: teardrop that tapers to a rounded point along +y
+      deform: (x, y, z, q) => { const t = (y + 1) / 2; return [q[0] * (1.1 - 0.5 * t * t), q[1] + 0.1 * r[1] * t * t, q[2] * (1.05 - 0.45 * t * t)]; } });   // soft egg lobe, never a spike
+    for (const sx of [1, -1]) {                                                                    // cheek ruffs: two soft tufts each, swept back
+      const cc = (x, y, z) => mix(OR, CR, ss(0.3, 0.44, Math.abs(x)));
+      fluff('head', [sx * 0.37, 0.9, 0.06], [0.08, 0.095, 0.075], [0.2, 0, -sx * 1.85], cc);
+      fluff('head', [sx * 0.34, 0.835, 0.1], [0.065, 0.075, 0.065], [0.1, 0, -sx * 2.3], cc);
+    }
+    // crown cowlick + back-of-head fur swirl (what the chase camera looks at)
+    fluff('head', [0.02, 1.35, 0.06], [0.075, 0.085, 0.06], [0.7, 0, -0.35], (x, y, z) => mix(OR, DEEP, 0.3));
+    fluff('head', [-0.06, 1.34, 0.0], [0.06, 0.07, 0.05], [0.5, 0, 0.6], (x, y, z) => mix(OR, DEEP, 0.3));
     K.ell('head', [0.155, 0.115, 0.2], { at: [0, 0.915, 0.33], seg: [24, 16], deform: (x, y, z, q) => { const f = Math.max(0, z); return [q[0] * (1 - 0.42 * f), q[1] * (1 - 0.3 * f) + 0.02 * f, q[2]]; },
       col: (x, y, z) => mix(CR, OR, ss(0.93, 1.0, y) * ss(0.08, 0.0, Math.abs(x)) * 0.8) });                                // snout
     K.ell('head', [0.058, 0.044, 0.048], { at: [0, 0.955, 0.515], gloss: 1, col: INK });                                       // nose
@@ -38,13 +45,22 @@ window.CLAY_RECIPES = (() => {
       K.sph(e, 0.01, { at: [sx * 0.178, 1.035, 0.37], gloss: 1, col: '#ffffff', seg: [8, 6] });
       K.ell('head', [0.075, 0.042, 0.02], { at: [sx * 0.265, 0.935, 0.3], rot: [0, sx * 0.62, 0], col: '#ff8ea4' });             // blush
       const ear = sx > 0 ? 'earL' : 'earR';
-      K.cone(ear, 0.15, 0.36, { at: [sx * 0.24, 1.42, -0.03], rot: [-0.08, 0, -sx * 0.3], scale: [1, 1, 0.5], round: true, seg: [20],
-        col: (x, y, z) => mix(OR, DK, ss(1.47, 1.58, y)) });
-      K.cone(ear, 0.09, 0.24, { at: [sx * 0.232, 1.385, 0.02], rot: [-0.08, 0, -sx * 0.3], scale: [1, 1, 0.3], round: true, col: PK });
+      const leaf = (cup) => (x, y, z, q) => { const t = (y + 1) / 2, w = 1.08 - 0.9 * Math.pow(t, 1.25);    // ear leaf: wide base, rounded point, cupped front
+        return [q[0] * w, q[1] + 0.02 * t * t, z > 0 ? q[2] - cup * (1 - Math.min(1, x * x * 1.4)) * (1 - t * t * 0.6) * z : q[2]]; };
+      const ER = [-0.12, -sx * 0.12, -sx * 0.32], EA = [sx * 0.235, 1.44, -0.04];
+      K.ell(ear, [0.15, 0.2, 0.075], { at: EA, rot: ER, seg: [28, 20], deform: leaf(0.11),
+        col: (x, y, z) => mix(mix(OR, DEEP, ss(1.4, 1.5, y) * 0.5), DK, ss(1.5, 1.6, y)) });
+      K.ell(ear, [0.095, 0.145, 0.03], { at: [EA[0] - sx * 0.008, EA[1] - 0.025, EA[2] + 0.03], rot: ER, seg: [22, 16], deform: leaf(0.05),
+        col: (x, y, z) => mix(CR, PK, ss(1.36, 1.52, y)) });                                                  // inner ear
+      for (const [dx, dy, rz, r] of [[0.0, 1.3, 0, 0.05], [sx * 0.045, 1.31, -sx * 0.5, 0.04], [-sx * 0.04, 1.305, sx * 0.45, 0.038]])   // fur tufts in the ear
+        fluff(ear, [EA[0] + dx - sx * 0.02, dy, EA[2] + 0.06], [r, r * 1.6, r * 0.7], [-0.15, 0, rz - sx * 0.3], (x, y, z) => mix(CR, '#ffffff', ss(1.3, 1.4, y)));
       K.cap(sx > 0 ? 'armL' : 'armR', 0.066, 0.18, { at: [sx * 0.26, 0.53, 0.06], rot: [0, 0, sx * 0.22], col: (x, y, z) => mix(OR, DK, ss(0.5, 0.42, y)) });
       const leg = sx > 0 ? 'legL' : 'legR';
       K.cap(leg, 0.085, 0.1, { at: [sx * 0.12, 0.2, 0], col: (x, y, z) => mix(OR, DK, ss(0.24, 0.15, y)) });
       K.ell(leg, [0.09, 0.064, 0.13], { at: [sx * 0.12, 0.062, 0.04], col: DK });
+      K.ell(leg, [0.055, 0.012, 0.05], { at: [sx * 0.12, 0.004, 0.0], col: '#ffa3ad' });                     // sole pad
+      for (const tx of [-0.04, 0, 0.04]) K.sph(leg, 0.019, { at: [sx * 0.12 + tx, 0.01, 0.105 - Math.abs(tx) * 0.4], seg: [10, 8], col: '#ffa3ad' });   // toe beans
+      K.ell(sx > 0 ? 'armL' : 'armR', [0.05, 0.035, 0.05], { at: [sx * 0.29, 0.42, 0.075], col: DK });     // round mitten paws
     }
     // tail: one smooth bushy tube in three overlapping segments (one per bone), white tip
     const tp = u => [0.04 * Math.sin(u * 3), 0.34 + 0.56 * Math.pow(u, 1.25), -0.2 - 0.5 * Math.sin(u * 1.55)];
@@ -53,6 +69,10 @@ window.CLAY_RECIPES = (() => {
     [[0, 0.4, 'tail1'], [0.36, 0.72, 'tail2'], [0.68, 1, 'tail3']].forEach(([a, b, bn]) => {
       const pts = []; for (let i = 0; i <= 6; i++) pts.push(tp(a + (b - a) * i / 6));
       K.tube(bn, pts, t => trad(a + (b - a) * t), 0, { steps: 14, seg: [18], col: tcol, caps: true }); });
+    const tip = tp(1);                                                                                             // flame tip
+    fluff('tail3', [tip[0], tip[1] - 0.01, tip[2] - 0.02], [0.095, 0.11, 0.09], [-0.5, 0, 0.15], (x, y, z) => CR);
+    fluff('tail3', [tip[0] + 0.05, tip[1] - 0.04, tip[2] + 0.01], [0.06, 0.07, 0.06], [-0.3, 0, -0.7], (x, y, z) => CR);
+    fluff('tail3', [tip[0] - 0.05, tip[1] - 0.05, tip[2] - 0.01], [0.055, 0.065, 0.055], [-0.4, 0, 0.8], (x, y, z) => CR);
     return K.build({ size: o.size ?? 1 });
   };
 

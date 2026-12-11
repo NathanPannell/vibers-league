@@ -174,7 +174,8 @@ Characters and props are sculpted **in code** from soft primitives, the way the 
   - Props: `CLAY.scatter(kit, [{ x, z, s }], { wind })` makes instanced, wind-swayed set dressing.
   - Ground: `CLAY.material('velvet' | 'clay', { col })`.
 - **Looks:**
-  - `clay`: thumbprints, lumps, speckle, stop-motion boil, soft rim.
+  - `plush`: the hero default. Soft-touch and smooth with a fuzzy rim; no lumps or thumbprints, which read as wrinkles on a character you look at all game.
+  - `clay`: thumbprints, lumps, speckle, stop-motion boil, soft rim. Good for props and scenery, too wrinkly for the hero.
   - `ceramic`: glaze clearcoat and speckle.
   - `vinyl`: designer toy.
   - `velvet`: flocked sheen, for felt grass and plush.
@@ -188,4 +189,10 @@ Characters and props are sculpted **in code** from soft primitives, the way the 
 - **Timing guide:** a new critter from the fox recipe is about 10 minutes (shape, colours, a lab check from front, back and in its action). A prop is 3–5 minutes.
 - **Gotcha (fixed in the packs):** `W3.litify` used to replace a material's `customProgramCacheKey`, so a boned character could reuse the compiled shader of static scenery built earlier. The character then stood frozen, or vanished on NaN uniforms. The key now chains. If you write your own shader material, give it its own key **before** calling `litify`. Always check animation in the game itself, not only in the lab: the lab compiles the character first and hides this kind of bug.
 - **Reads from a chase camera:** motion has to be in the screen plane (body bob and roll, arms swinging out to the sides, ear and tail bounce). Fore-aft leg swings alone are invisible from behind.
+- **Hero detail checklist (the camera stares at it all game; user feedback 2026-12-11):**
+  - Plush surface.
+  - Sculpted ears: cupped leaf shape, inner ear, fur tufts, dark tips.
+  - Soft egg-shaped fur lobes, never tapered spikes; cone tufts read as thorns.
+  - Detail on the side the camera sees: from a chase camera that's the back of the head (crown tuft, darker gradient), the tail (cream flame tip) and the soles (toe beans flash on each stride).
+  - Check front, 3/4, back and the in-game strip. Shots: `shots3d/clay-fox-hero.png`. The fox is about 30k triangles.
 
