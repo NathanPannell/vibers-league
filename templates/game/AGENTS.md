@@ -26,7 +26,7 @@ Never edit the other chat's files.
 
 ## Loop (every change)
 
-1. Test locally in the **built-in browser** (`mcp__Claude_Browser__*`; for this folder it replaces the global "use Chrome" rule, because it is faster and emulates phones): `preview_start` name `game`, play it, `resize_window` preset `mobile`, `read_console_messages` onlyErrors. The only expected local console error is the 404 for `/_vercel/insights/script.js`.
+1. Test locally in the **built-in browser** (`mcp__Claude_Browser__*`; for this folder it replaces the global "use Chrome" rule, because it is faster and emulates phones): `preview_start` name `game`, then `navigate` to the same URL with `?mute=1` (always test muted: the user hears the browser pane), play it, `resize_window` preset `mobile`, `read_console_messages` onlyErrors. The only expected local console error is the 404 for `/_vercel/insights/script.js`.
 2. Ship: `../vibers-league/bin/ship.sh "what changed"` (~7 s, waits until prod serves the exact local file). Run it in the background if you keep editing.
 3. Look at prod only at checkpoints, on the `?v=<sha>` URL that ship.sh prints.
 

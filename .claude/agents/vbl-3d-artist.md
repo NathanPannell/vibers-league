@@ -136,7 +136,7 @@ Phone screenshot in play state plus frame cost. Save this as a scratch file (not
 ```js
 import { spawn } from 'node:child_process'; import fs from 'node:fs';
 const [url, out] = process.argv.slice(2), port = 9400 + (Math.random() * 400 | 0), wait = ms => new Promise(r => setTimeout(r, ms));
-const ch = spawn('C:/Program Files/Google/Chrome/Application/chrome.exe', ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${process.env.TEMP}/cdp${port}`, 'about:blank']);
+const ch = spawn('C:/Program Files/Google/Chrome/Application/chrome.exe', ['--headless=new', '--mute-audio', `--remote-debugging-port=${port}`, `--user-data-dir=${process.env.TEMP}/cdp${port}`, 'about:blank']);
 let t; for (let i = 0; i < 50 && !t; i++) { try { t = (await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()).find(x => x.type === 'page'); } catch {} await wait(200); }
 const ws = new WebSocket(t.webSocketDebuggerUrl); await new Promise(r => ws.onopen = r); let id = 0; const P = new Map(), errs = [];
 ws.onmessage = e => { const m = JSON.parse(e.data); if (P.has(m.id)) { P.get(m.id)(m.result); P.delete(m.id); } else if (m.method === 'Runtime.exceptionThrown') errs.push(m.params.exceptionDetails.text); };

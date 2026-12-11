@@ -40,7 +40,7 @@ cd ../game && ../vibers-league/bin/bell.sh "seed phrase"   # at 00:00: seed comm
 ../vibers-league/bin/rollback.sh [n]                      # previous prod deploy back live; 0 = newest again
 ```
 
-Local test server: `preview_start` with name `game` (kit `.claude/launch.json`, `python -m http.server 5173` on `../game`).
+**Always test muted:** open games in the browser pane with `?mute=1` (the template starts silent with it, and in any automated browser). Every headless Chrome the kit starts uses `--mute-audio`. Local test server: `preview_start` with name `game` (kit `.claude/launch.json`, `python -m http.server 5173` on `../game`).
 
 ## Feature packs
 

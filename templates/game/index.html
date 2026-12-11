@@ -262,7 +262,7 @@ const SPK = m => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" str
 
 // ---------- audio (created on first input) ----------
 const muteBtn = document.getElementById('mute');
-let AC = null, muted = store.get('muted', false);
+let AC = null, muted = store.get('muted', false) || /[?&]mute=1/.test(location.search) || !!navigator.webdriver;   // ?mute=1 and automated browsers start silent
 const setMute = () => { if(UIK.on){ muteBtn.innerHTML = SPK(muted); muteBtn.setAttribute('aria-pressed', muted); } else muteBtn.textContent = muted ? '🔇 Muted' : '🔊 Sound'; };
 setMute();
 function audio(){ if(!AC){ try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch {} } if(AC && AC.state === 'suspended') AC.resume(); }

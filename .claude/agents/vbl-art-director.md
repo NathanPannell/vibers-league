@@ -121,13 +121,13 @@ Avoid (check each one in the screenshot):
 ## Verify (phone-size screenshot checklist)
 
 Render the game at 390x844, DPR 2, in play state. Use the project's `vbl` skill test loop or the built-in browser if available. Otherwise use headless Chrome:
-`"C:\Program Files\Google\Chrome\Application\chrome.exe" --headless=new --window-size=390,844 --force-device-scale-factor=2 --virtual-time-budget=3000 --screenshot=<abs path>.png "file:///<abs path>/index.html"`
+`"C:\Program Files\Google\Chrome\Application\chrome.exe" --headless=new --mute-audio --window-size=390,844 --force-device-scale-factor=2 --virtual-time-budget=3000 --screenshot=<abs path>.png "file:///<abs path>/index.html"`
 That shows the title screen. For the play state, drive `window.__game.start('solo')` over CDP with Node 22+ (global WebSocket, no npm). Save this as a scratch file (not in the game folder) and run `node shot.mjs file:///<abs>/index.html <abs>/play.png`:
 
 ```js
 import { spawn } from 'node:child_process'; import fs from 'node:fs';
 const [url, out] = process.argv.slice(2), port = 9400 + (Math.random() * 400 | 0), wait = ms => new Promise(r => setTimeout(r, ms));
-const ch = spawn('C:/Program Files/Google/Chrome/Application/chrome.exe', ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${process.env.TEMP}/cdp${port}`, 'about:blank']);
+const ch = spawn('C:/Program Files/Google/Chrome/Application/chrome.exe', ['--headless=new', '--mute-audio', `--remote-debugging-port=${port}`, `--user-data-dir=${process.env.TEMP}/cdp${port}`, 'about:blank']);
 let t; for (let i = 0; i < 50 && !t; i++) { try { t = (await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()).find(x => x.type === 'page'); } catch {} await wait(200); }
 const ws = new WebSocket(t.webSocketDebuggerUrl); await new Promise(r => ws.onopen = r); let id = 0; const P = new Map();
 ws.onmessage = e => { const m = JSON.parse(e.data); if (P.has(m.id)) { P.get(m.id)(m.result); P.delete(m.id); } };
