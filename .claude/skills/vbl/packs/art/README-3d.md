@@ -137,6 +137,7 @@ Matcap materials alone read as "it rendered something in three.js". `W3.lit()` a
 | `W3.mat.toy(col, { rough, coat, flat, vc, wind })` / `W3.mat.gel(col, { trans, thick, depth })` / `W3.mat.plain(col)` | PBR materials: glossy toy plastic with clearcoat, see-through gummy with transmission and depth tint, and matte. Tone mapping happens in each material's own shader, so they match the post pass. |
 | `W3.model(url, { height \| size, col, tint, coat, onload })` | Loads a `.glb` from the game folder and returns a Group straight away, with a toy-box fallback inside that is swapped for the model when it loads. The model is scaled to `height`, centred, put on the ground, and set to cast and receive shadows. |
 | `W3.body(mat, { model: 'models/hero.glb', height })` | A Blender character as a body: it gets the same jump, land, squash, lean and jiggle as a jelly, and the jelly shows until the file loads (and stays if it fails). |
+| `W3.anim(target, 'Run', { speed, fade, once })` | Crossfades a glTF clip (Blender actions exported as NLA tracks) on a `W3.model` or a body made with `{ model }`. Pass `play: 'Idle'` to start one. Skinned models are cloned with SkeletonUtils, so one file can drive many instances. |
 | `W3.scatter(kind, [{x, z, s, ry}], { colors, wind })` | Instanced low-poly set dressing in ONE draw call: `tree`, `pine`, `bush`, `rock`, `grass`, `shroom` or `crystal`. Trees, bushes and grass sway in the wind on the GPU. |
 | `W3.motes(n, { col, size })` | Drifting glints around the camera target (GPU only). |
 | `W3.lean(body, forward, side)` | Every frame: tilts into motion and banks into turns (springy). |
@@ -151,11 +152,17 @@ Matcap materials alone read as "it rendered something in three.js". `W3.lit()` a
 
 Cost in the headless check (software GL, not a phone): about 85 draw calls, 35k triangles and 1.1 ms of JS per frame for Jelly Dash with 3 scenery tiles. Phones should run it with the GPU; auto quality drops DPR, then the post pass.
 
-**Measured 2026-12-11: scripted Blender is the fastest way to get good-looking models.** Building directly in `execute_blender_code` (no library, no generator):
-- A round character (a fox in Jelly Dash): metaballs blended into one smooth body, plus spheres for the eyes, belly and cheeks. 2 script runs and 2 looks, about 1 minute, 6k triangles.
-- A prop (a mushroom cottage): a bevelled cylinder, a cut sphere cap with solidify, 11 spots, a door, windows and moss. 1 run and 1 look, about 30 seconds.
-- Export, wire into the game and re-test: about 1 minute. Character and prop together were in the game about 2 minutes 15 seconds after starting.
-- It reads much better than the same idea in three.js primitives, because of metaball blending, bevels, modifiers and Blender's smooth normals. Keep each asset to one or two script runs plus a `look`; stop after 3 minutes per asset.
-- Recipe: `metaballs` (ellipsoid elements, `threshold` .45, `resolution` .05), then `bpy.data.meshes.new_from_object(evaluated)`, then smooth shading, with regions coloured by `material_index` from face centres. Export with `export_scene.gltf(export_format='GLB', use_selection=True, export_apply=True)`. Faces point to Blender −Y, which is +Z in three.js (towards the chase camera).
+**Measured 2026-12-11 (second attempt, the one that looks good): a rigged, animated clay fox in about 7 minutes.** Scripts: `examples/jelly3d/blender/fox.py` (model) and `rig.py` (rig and clips). Source file: `blender/fox.blend`.
+- **Model, ~2.5 minutes, 3 passes.** Overlapping scaled spheres (body, big head, muzzle, cheek tufts, legs, feet, arms and a 25-sphere tail curve) are joined, then fused with a voxel remesh (0.018). Then a Laplacian smooth (λ 1.2 ×12) for the soft blends, a light cloud-noise displacement (0.012) for the hand-pressed clay surface, and a decimate to ~12k triangles.
+  - Soft colour zones are painted with smoothstep masks into a byte vertex-colour layer: cream muzzle, chest and cheeks, white tail tip, dark socks and paws.
+  - The ears are subdivided cones with dark tips and pink insides. The eyes, glints, nose, smile and blush are placed by casting rays onto the head.
+  - Metaballs did NOT work: the parts floated apart. Primitives joined without remesh look like "spheres stuck together".
+- **Rig and animation, ~1.5 minutes.** 11 bones with automatic skin weights; the face parts are parented to the head bone.
+  - Clips are keyed from code: Run (12 frames: legs ±55°, arms opposite, bob, lean, tail wave), Idle (48 frames: breathe, tail wag, ear flick), Jump (a held tuck pose).
+  - Each clip is pushed to its own NLA track, then exported with `export_animation_mode='NLA_TRACKS'`.
+- **Wire and test, ~2 minutes.** `W3.body(mat, { model: 'models/fox.glb', height: 1.35, turn: Math.PI, play: 'Idle' })`. `turn: Math.PI` makes it face away from a chase camera. Then call `W3.anim(p.b, airborne ? 'Jump' : 'Run', { speed })` every frame.
+- **Rules:** judge the back view, because a chase camera mostly sees ears, back and tail. Reset pose bones to rest before a `look`, or the clips blend into a strange pose. The file is about 570 KB.
+
+**First attempt (rejected as amateur):** metaball blobs with flat colours and no rig, in about 2 minutes. It was cheap, but it looked like a vibe-coded placeholder.
 - Blender can be started without clicking: `blender.exe --python start-mcp.py`, a script that enables `blender_mcp` and schedules its auto-start (`bin/blender-mcp.sh`).
 

@@ -310,7 +310,7 @@ vec3 shade(vec3 base, vec3 m, float spec, float rim){
     Object.assign(root.userData, { sq, mesh, s: 0, sv: 0, tx: 0, tz: 0, tvx: 0, tvz: 0, breathe: o.breathe ?? 1, seed: Math.random() * 9, shadow: o.shadow ?? 0.55, tint: o.tint || null, groundY: 0, size: o.size || 1 });
     if (LIT.on) { mesh.castShadow = true; root.userData.shadow *= 0.5; }
     if (o.model) {                                   // a .glb character inside the squash group: same jump/land/lean as a jelly, box shown until it loads
-      const m = api.model(o.model, { height: o.height ?? 1.1, size: o.modelSize, fallback: false, onload: () => { mesh.visible = false; } });
+      const m = api.model(o.model, { height: o.height ?? 1.1, size: o.modelSize, fallback: false, play: o.play, onload: () => { mesh.visible = false; } });
       if (m.parent) m.parent.remove(m); m.rotation.y = o.turn ?? 0; sq.add(m); root.userData.model = m;
     }
     root.mesh = mesh; bodies.add(root); return root;
@@ -558,6 +558,7 @@ vec3 shade(vec3 base, vec3 m, float spec, float rim){
     const tn = performance.now(); prep(); const dt = fdt;
     const tt = now(); G.uTime.value = tt; G.uBoil.value = Math.floor(tt * (api.boilFps || 10));
     animBodies(dt); stepPools(dt); litFrame();
+    for (const r of mixers) { if (!r.parent) { mixers.delete(r); continue; } r.userData.anim.mixer.update(dt); }
     if (frames === 0) for (const [k, p] of gprev) if (tt - p.seen > 3) gprev.delete(k);
     SH.count = Math.min(200, shN); SH.visible = SH.count > 0; SH.instanceMatrix.needsUpdate = SH.instanceColor.needsUpdate = SH.geometry.attributes.iA.needsUpdate = true;
     GH.count = ghN; GH.visible = ghN > 0; GH.instanceMatrix.needsUpdate = GH.instanceColor.needsUpdate = GH.geometry.attributes.iA.needsUpdate = true;
@@ -664,9 +665,11 @@ vec3 shade(vec3 base, vec3 m, float spec, float rim){
   }
   // ---------- models: glTF/GLB from the game folder (made in Blender, generated, or CC0 library) with an instant fallback ----------
   const GLTF_URL = 'https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/loaders/GLTFLoader.js/+esm';
+  const SKEL_URL = 'https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/utils/SkeletonUtils.js/+esm';
+  const mixers = new Set();
   function loadGLTF(url) {
-    if (!LIT.cache.has(url)) LIT.cache.set(url, (LIT.loader || (LIT.loader = import(GLTF_URL).then(m => new m.GLTFLoader())))
-      .then(ld => new Promise((res, rej) => ld.load(url, g => res(g.scene), undefined, rej))));
+    if (!LIT.cache.has(url)) LIT.cache.set(url, (LIT.loader || (LIT.loader = Promise.all([import(GLTF_URL), import(SKEL_URL)]).then(([m, k]) => { LIT.skel = k; return new m.GLTFLoader(); })))
+      .then(ld => new Promise((res, rej) => ld.load(url, g => { g.scene.userData.clips = g.animations || []; res(g.scene); }, undefined, rej))));
     return LIT.cache.get(url);
   }
   function fitModel(m, o) {                              // scale to o.height (or o.size = largest side), centre on x/z, feet on y = 0
@@ -675,16 +678,34 @@ vec3 shade(vec3 base, vec3 m, float spec, float rim){
     m.scale.multiplyScalar(k); const c = bb.getCenter(new T.Vector3());
     m.position.set(-c.x * k, -bb.min.y * k, -c.z * k); const w = new T.Group(); w.add(m); return w;
   }
+  // anim(target, 'Run', { fade, speed, once }): crossfade a model's clip; target = a W3.model group or a W3.body made with { model }
+  function anim(target, name, o = {}) {
+    const r = target && (target.userData.anim ? target : target.userData.model); const A = r && r.userData.anim; if (!A) return false;
+    const next = A.actions[name]; if (!next) return false;
+    if (o.speed != null) next.timeScale = o.speed;
+    if (A.cur === next) return true;
+    next.reset(); next.setLoop(o.once ? T.LoopOnce : T.LoopRepeat, Infinity); next.clampWhenFinished = !!o.once; next.enabled = true;
+    const f = o.fade ?? 0.15; if (A.cur && f > 0) next.crossFadeFrom(A.cur, f, true); else if (A.cur) A.cur.stop();
+    next.play(); A.cur = next; return true;
+  }
   function model(url, o = {}) {
     const root = new T.Group(); scene.add(root); const h = o.height || o.size || 1;
     let fb = null;
     if (o.fallback !== false) { fb = new T.Mesh(o.fallback || GEO.rbox(0.8, 1, 0.8, 0.18, 3), MAT.toy(o.col || api.pal.p2 || '#cccccc'));
       fb.scale.setScalar(h); fb.position.y = h * 0.5; fb.castShadow = fb.receiveShadow = true; root.add(fb); }
     loadGLTF(url).then(src => {
-      const m = fitModel(src.clone(true), o);
+      const cl = LIT.skel ? LIT.skel.clone(src) : src.clone(true), clips = src.userData.clips || [];
+      const m = fitModel(cl, o);
       m.traverse(c => { if (!c.isMesh) return; c.castShadow = o.cast ?? true; c.receiveShadow = o.receive ?? true;
         const mats = Array.isArray(c.material) ? c.material : [c.material];
         mats.forEach(mt => { if (o.tint && mt.color) mt.color.multiply(lin(o.tint)); if (o.coat && 'clearcoat' in mt) mt.clearcoat = o.coat; litify(mt, o); }); });
+      m.traverse(c => { if (c.isSkinnedMesh) c.frustumCulled = false; });
+      if (clips.length) {                              // animated model: one mixer, actions by clip name, play o.play (or Idle, or the first clip)
+        const mixer = new T.AnimationMixer(cl), actions = {};
+        for (const c of clips) actions[c.name] = mixer.clipAction(c);
+        root.userData.anim = { mixer, actions, cur: null, speed: 1 }; mixers.add(root);
+        anim(root, o.play || (actions.Idle ? 'Idle' : clips[0].name), { fade: 0 });
+      }
       if (fb) root.remove(fb); root.add(m); root.userData.loaded = true; if (o.onload) o.onload(root, m);
     }).catch(e => console.warn('world3d: model failed, keeping the fallback', url, e));
     return root;
@@ -736,7 +757,7 @@ vec3 shade(vec3 base, vec3 m, float spec, float rim){
 
   return Object.assign(api, {
     go(f) { if (api.ok) f(api); else waiters.push(f); },
-    lit, model, loadGLTF, scatter, motes, lean, litify, props: PROPS, lin: h => lin(h),
+    lit, model, anim, loadGLTF, scatter, motes, lean, litify, props: PROPS, lin: h => lin(h),
     mat: MAT, geo: GEO, look, body, jump, land, hit, poke, face, splat, shatter, shadow, ghost, wireGhosts, toScreen, clear2d, captureEnv, hud,
     post: setPost, postOn: () => !!post, matcap, now, bench,
     warm() { if (R) R.compile(scene, cam); },        // compile every material now (call at the end of the world build) so the first splat doesn't hitch
