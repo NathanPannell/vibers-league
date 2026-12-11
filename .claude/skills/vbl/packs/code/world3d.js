@@ -446,15 +446,31 @@ vec3 shade(vec3 base, vec3 m, float spec, float rim){
     return [(v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight];
   }
 
-  // ---------- post: tilt-shift + warm vignette + grain in ONE full-screen pass (optional) ----------
+  // ---------- post: bloom + colour grade + tilt-shift + warm vignette + grain (one small bloom pass + one full-screen pass) ----------
+  // On by default when the template has THEME.polish (bloom and grade read from it); W3.post(null) turns it off.
+  const GRADES = { warm: [[1, .75, .47, .16], [.24, .08, .35, .22]], cool: [[.59, .82, 1, .14], [.04, .12, .27, .25]], dusk: [[1, .55, .67, .16], [.16, .04, .27, .28]] };
   function setPost(o) {
-    if (post) post.rt.dispose(); if (!o) { post = null; return; }
+    if (post) { post.rt.dispose(); post.bt.dispose(); } if (!o) { post = null; return; }
+    const PZ = (typeof THEME !== 'undefined' && THEME.polish) || {};
     const pr = R.getPixelRatio(), rt = new T.WebGLRenderTarget(innerWidth * pr, innerHeight * pr, { samples: R.getContext().getContextAttributes().antialias ? 4 : 0, depthBuffer: true });
-    const m = new T.ShaderMaterial({ uniforms: { tD: { value: rt.texture }, uRes: { value: new T.Vector2(innerWidth * pr, innerHeight * pr) }, uFocusY: { value: o.focus ?? 0.45 }, uBand: { value: o.band ?? 0.12 },
+    const bt = new T.WebGLRenderTarget(Math.max(1, innerWidth * pr >> 2), Math.max(1, innerHeight * pr >> 2), { depthBuffer: false });
+    const gr = GRADES[o.grade ?? PZ.grade] || null, bloom = o.bloom ?? (PZ.bloom ?? 0.45) * 0.8;
+    const quadV = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
+    const bm = new T.ShaderMaterial({ uniforms: { tD: { value: rt.texture }, uPx: { value: new T.Vector2(4 / (innerWidth * pr), 4 / (innerHeight * pr)) }, uTh: { value: o.threshold ?? 0.9 } },
+      vertexShader: quadV, depthTest: false, depthWrite: false,
+      fragmentShader: `uniform sampler2D tD; uniform vec2 uPx; uniform float uTh; varying vec2 vUv;
+        vec3 br(vec2 o){ vec3 c = texture2D(tD, vUv + o * uPx).rgb; float l = max(c.r, max(c.g, c.b)); return c * smoothstep(uTh, 1.0, l) * smoothstep(uTh, 1.0, l); }
+        void main(){ vec3 a = br(vec2(0.0)) * 0.2;
+          for (int i = 0; i < 8; i++) { float an = float(i) * 0.785398; a += br(vec2(cos(an), sin(an)) * 1.6) * 0.07 + br(vec2(cos(an + 0.39), sin(an + 0.39)) * 3.4) * 0.03; }
+          gl_FragColor = vec4(a, 1.0); }` });
+    const bq = new T.Mesh(new T.PlaneGeometry(2, 2), bm); bq.frustumCulled = false; const bs = new T.Scene(); bs.add(bq);
+    const m = new T.ShaderMaterial({ uniforms: { tD: { value: rt.texture }, tB: { value: bt.texture }, uBloom: { value: bloom }, uRes: { value: new T.Vector2(innerWidth * pr, innerHeight * pr) }, uFocusY: { value: o.focus ?? 0.45 }, uBand: { value: o.band ?? 0.12 },
+        uGT: { value: new T.Vector4(...(gr ? gr[0] : [0, 0, 0, 0])) }, uGB: { value: new T.Vector4(...(gr ? gr[1] : [0, 0, 0, 0])) },
         uBlur: { value: o.tilt === false ? 0 : (o.blur ?? 1) }, uGrain: { value: o.grain ?? 0.05 }, uVig: { value: o.vignette ?? 1 }, uTime: G.uTime, uInk: { value: V3(api.pal.ink) } },
-      vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
-      fragmentShader: `uniform sampler2D tD; uniform vec2 uRes; uniform float uFocusY, uBand, uBlur, uGrain, uVig, uTime; uniform vec3 uInk; varying vec2 vUv;
+      vertexShader: quadV,
+      fragmentShader: `uniform sampler2D tD, tB; uniform vec2 uRes; uniform float uFocusY, uBand, uBlur, uGrain, uVig, uTime, uBloom; uniform vec3 uInk; uniform vec4 uGT, uGB; varying vec2 vUv;
         float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+        vec3 soft(vec3 a, vec3 b){ return (1.0 - 2.0 * b) * a * a + 2.0 * b * a; }
         void main(){
           vec3 c = texture2D(tD, vUv).rgb; float k = smoothstep(uBand, uBand + 0.32, abs(vUv.y - uFocusY)) * uBlur;
           if (k > 0.02) { vec3 acc = c; float r0 = k * 5.0 * uRes.y / 900.0;
@@ -462,11 +478,15 @@ vec3 shade(vec3 base, vec3 m, float spec, float rim){
             c = acc / 10.0; c = mix(vec3(dot(c, vec3(0.3, 0.59, 0.11))), c, 1.0 + k * 0.15); }
           float vg = smoothstep(0.35, 0.95, length((vUv - 0.5) * vec2(uRes.x / uRes.y, 1.0)) * 1.05);
           c = mix(c, c * mix(vec3(1.0), uInk * 2.2, 0.55), vg * 0.55 * uVig);
+          c += texture2D(tB, vUv).rgb * uBloom;                                   // bloom: bright parts, blurred at 1/4 res, added back
+          vec4 g = mix(uGB, uGT, vUv.y); c = mix(c, soft(c, g.rgb), g.a);     // grade: warm/cool light on top, tinted shadows below
+          c = mix(vec3(dot(c, vec3(0.3, 0.59, 0.11))), c, 1.1); c = (c - 0.5) * 1.05 + 0.5;   // slight saturation + contrast lift
           c += (hash(gl_FragCoord.xy + fract(uTime * 7.0) * 100.0) - 0.5) * uGrain;
           gl_FragColor = vec4(c, 1.0); }`, depthTest: false, depthWrite: false });
     const q = new T.Mesh(new T.PlaneGeometry(2, 2), m); q.frustumCulled = false; const s = new T.Scene(); s.add(q);
-    post = { rt, m, s, cam: new T.Camera(), o };
+    post = { rt, bt, bs, m, s, cam: new T.Camera(), o };
   }
+  function renderPost() { R.setRenderTarget(post.rt); R.render(scene, cam); if (post.m.uniforms.uBloom.value > 0) { R.setRenderTarget(post.bt); R.render(post.bs, post.cam); } R.setRenderTarget(null); R.render(post.s, post.cam); }
 
   // ---------- setup ----------
   function setup(THREE) {
@@ -502,6 +522,7 @@ vec3 shade(vec3 base, vec3 m, float spec, float rim){
     DB.glass = pool(GEO.shard(), MAT.glass('#ffffff', { flat: true }), 240);
     GH = pool(GEO.gummy(), MAT.ghost(), 64, true); GH.renderOrder = 5;
     addEventListener('resize', onResize); fitCams();
+    if (typeof THEME !== 'undefined' && THEME.polish && api.autoPost !== false) setPost({ tilt: false, grain: 0.03 });   // polish on by default; W3.post({...}) replaces it
   }
   function onResize() { if (!R) return; R.setPixelRatio(dprNow()); R.setSize(innerWidth, innerHeight, false); G.uRes.value.set(innerWidth, innerHeight); fitCams(); if (post) setPost(post.o); }
   function captureEnv(x = 0, y = 1.2, z = 0) {          // bake the real scene into the glass env once (6 renders at 128 px, ~5 ms)
@@ -529,7 +550,7 @@ vec3 shade(vec3 base, vec3 m, float spec, float rim){
     GH.count = ghN; GH.visible = ghN > 0; GH.instanceMatrix.needsUpdate = GH.instanceColor.needsUpdate = GH.geometry.attributes.iA.needsUpdate = true;
     for (const [k, s] of tags) if (!tagUsed.has(k)) s.visible = false;
     R.info.reset();
-    if (post) { R.setRenderTarget(post.rt); R.render(scene, cam); R.setRenderTarget(null); R.render(post.s, post.cam); } else R.render(scene, cam);
+    if (post) renderPost(); else R.render(scene, cam);
     shN = 0; ghN = 0; tagUsed = new Set(); prepped = false; pills = [];
     const ms = performance.now() - tn; msAcc += ms; frames++;
     fpsAcc += dt; fpsN++;
@@ -541,7 +562,7 @@ vec3 shade(vec3 base, vec3 m, float spec, float rim){
   }
   function bench(n = 60) {                              // ms per frame including GPU: each frame is forced to finish with a 1-pixel readback
     const gl = R.getContext(), px = new Uint8Array(4), t1 = performance.now();
-    for (let i = 0; i < n; i++) { if (post) { R.setRenderTarget(post.rt); R.render(scene, cam); R.setRenderTarget(null); R.render(post.s, post.cam); } else R.render(scene, cam); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); }
+    for (let i = 0; i < n; i++) { if (post) renderPost(); else R.render(scene, cam); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); }
     return +((performance.now() - t1) / n).toFixed(2);
   }
   function kick() { if (!queued) { queued = true; queueMicrotask(frame); } }
@@ -574,7 +595,7 @@ vec3 shade(vec3 base, vec3 m, float spec, float rim){
   return Object.assign(api, {
     go(f) { if (api.ok) f(api); else waiters.push(f); },
     mat: MAT, geo: GEO, look, body, jump, land, hit, poke, face, splat, shatter, shadow, ghost, wireGhosts, toScreen, clear2d, captureEnv, hud,
-    post: setPost, matcap, now, bench,
+    post: setPost, postOn: () => !!post, matcap, now, bench,
     warm() { if (R) R.compile(scene, cam); },        // compile every material now (call at the end of the world build) so the first splat doesn't hitch
     add(o) { scene.add(o); return o; }, remove(o) { scene.remove(o); bodies.delete(o); },
     mesh(geo, mat, x = 0, y = 0, z = 0) { const m = new T.Mesh(geo, mat); m.position.set(x, y, z); scene.add(m); return m; },

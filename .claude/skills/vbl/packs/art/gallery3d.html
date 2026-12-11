@@ -121,7 +121,7 @@ VIEWS.scene = () => {
   const hero = W3.body(W3.mat.jelly(P.p1, { face: true }), { tint: P.p1 });
   const port = innerWidth < innerHeight;
   W3.cam.diorama({ size: port ? 8.4 : 11, yaw: port ? -0.3 : -0.55, pitch: 0.66, lag: 5 }); W3.fog(port ? 7 : 9, port ? 15 : 18);
-  if (Q.get('post') !== '0') W3.post({ focus: 0.5, band: 0.18, blur: 1, grain: 0.045 });
+  if (Q.get('post') !== '0') W3.post({ focus: 0.5, band: 0.18, blur: 1, grain: 0.045, grade: Q.get('grade') || 'warm', bloom: Q.has('bloom') ? +Q.get('bloom') : 0.45 });
   const NAMES = ['ZOK', 'MIRA', 'BEL', 'TOTO', 'KAI'], GOFF = [-0.55, 0.35, -1.2, 0.8, -0.25], GLANE = [0, -1, 1, 1, -1];
   const HOP = 0.42, EXTRA = +(Q.get('ghosts') || 0);
   const posAt = (time, lane0 = 0) => {                // hop k happens over [k*HOP, k*HOP + 0.3]
