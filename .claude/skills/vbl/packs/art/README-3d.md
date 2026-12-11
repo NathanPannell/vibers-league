@@ -136,6 +136,7 @@ Matcap materials alone read as "it rendered something in three.js". `W3.lit()` a
 | `W3.lit({ sun, sky, exposure, shadowRes, shadowSize, sunHeight, catcher, shadowA })` | Once, inside `W3.go`. Adds a sun with real shadow maps that follows the camera, a sky/ground hemisphere light, and studio reflections built from the look's colours (a softbox at the top left plus a rim panel). Matcap bodies cast shadows. `catcher: false` when your ground is made from lit materials; otherwise an invisible plane at `groundY` catches shadows. |
 | `W3.mat.toy(col, { rough, coat, flat, vc, wind })` / `W3.mat.gel(col, { trans, thick, depth })` / `W3.mat.plain(col)` | PBR materials: glossy toy plastic with clearcoat, see-through gummy with transmission and depth tint, and matte. Tone mapping happens in each material's own shader, so they match the post pass. |
 | `W3.model(url, { height \| size, col, tint, coat, onload })` | Loads a `.glb` from the game folder and returns a Group straight away, with a toy-box fallback inside that is swapped for the model when it loads. The model is scaled to `height`, centred, put on the ground, and set to cast and receive shadows. |
+| `W3.body(mat, { model: 'models/hero.glb', height })` | A Blender character as a body: it gets the same jump, land, squash, lean and jiggle as a jelly, and the jelly shows until the file loads (and stays if it fails). |
 | `W3.scatter(kind, [{x, z, s, ry}], { colors, wind })` | Instanced low-poly set dressing in ONE draw call: `tree`, `pine`, `bush`, `rock`, `grass`, `shroom` or `crystal`. Trees, bushes and grass sway in the wind on the GPU. |
 | `W3.motes(n, { col, size })` | Drifting glints around the camera target (GPU only). |
 | `W3.lean(body, forward, side)` | Every frame: tilts into motion and banks into turns (springy). |
@@ -149,4 +150,12 @@ Matcap materials alone read as "it rendered something in three.js". `W3.lit()` a
 4. In the game: `W3.model('models/<name>.glb', { height: 1.2 })`. The fallback box shows until it loads, and stays if the file fails.
 
 Cost in the headless check (software GL, not a phone): about 85 draw calls, 35k triangles and 1.1 ms of JS per frame for Jelly Dash with 3 scenery tiles. Phones should run it with the GPU; auto quality drops DPR, then the post pass.
+
+**Measured 2026-12-11: scripted Blender is the fastest way to get good-looking models.** Building directly in `execute_blender_code` (no library, no generator):
+- A round character (a fox in Jelly Dash): metaballs blended into one smooth body, plus spheres for the eyes, belly and cheeks. 2 script runs and 2 looks, about 1 minute, 6k triangles.
+- A prop (a mushroom cottage): a bevelled cylinder, a cut sphere cap with solidify, 11 spots, a door, windows and moss. 1 run and 1 look, about 30 seconds.
+- Export, wire into the game and re-test: about 1 minute. Character and prop together were in the game about 2 minutes 15 seconds after starting.
+- It reads much better than the same idea in three.js primitives, because of metaball blending, bevels, modifiers and Blender's smooth normals. Keep each asset to one or two script runs plus a `look`; stop after 3 minutes per asset.
+- Recipe: `metaballs` (ellipsoid elements, `threshold` .45, `resolution` .05), then `bpy.data.meshes.new_from_object(evaluated)`, then smooth shading, with regions coloured by `material_index` from face centres. Export with `export_scene.gltf(export_format='GLB', use_selection=True, export_apply=True)`. Faces point to Blender −Y, which is +Z in three.js (towards the chase camera).
+- Blender can be started without clicking: `blender.exe --python start-mcp.py`, a script that enables `blender_mcp` and schedules its auto-start (`bin/blender-mcp.sh`).
 

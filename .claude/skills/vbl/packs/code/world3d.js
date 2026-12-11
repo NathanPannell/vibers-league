@@ -309,6 +309,10 @@ vec3 shade(vec3 base, vec3 m, float spec, float rim){
     if (o.ink) { const hull = new T.Mesh(mesh.geometry, MAT.ink(typeof o.ink === 'object' ? o.ink : {})); hull.renderOrder = -1; mesh.add(hull); root.userData.hull = hull; }
     Object.assign(root.userData, { sq, mesh, s: 0, sv: 0, tx: 0, tz: 0, tvx: 0, tvz: 0, breathe: o.breathe ?? 1, seed: Math.random() * 9, shadow: o.shadow ?? 0.55, tint: o.tint || null, groundY: 0, size: o.size || 1 });
     if (LIT.on) { mesh.castShadow = true; root.userData.shadow *= 0.5; }
+    if (o.model) {                                   // a .glb character inside the squash group: same jump/land/lean as a jelly, box shown until it loads
+      const m = api.model(o.model, { height: o.height ?? 1.1, size: o.modelSize, fallback: false, onload: () => { mesh.visible = false; } });
+      if (m.parent) m.parent.remove(m); m.rotation.y = o.turn ?? 0; sq.add(m); root.userData.model = m;
+    }
     root.mesh = mesh; bodies.add(root); return root;
   }
   const B = b => b.userData;
@@ -547,7 +551,9 @@ vec3 shade(vec3 base, vec3 m, float spec, float rim){
     const tn = performance.now(); fdt = Math.min(0.05, (tn - last) / 1000); last = tn;
     updateCam(fdt); cam.updateMatrixWorld();
   }
+  let resizeNext = false;
   function frame() {
+    if (resizeNext) { resizeNext = false; onResize(); }
     queued = false; if (!api.ok) return;
     const tn = performance.now(); prep(); const dt = fdt;
     const tt = now(); G.uTime.value = tt; G.uBoil.value = Math.floor(tt * (api.boilFps || 10));
@@ -564,7 +570,7 @@ vec3 shade(vec3 base, vec3 m, float spec, float rim){
     if (frames >= 30) { Object.assign(api.stats, { ms: +(msAcc / frames).toFixed(2), calls: R.info.render.calls, tris: R.info.render.triangles, dpr: R.getPixelRatio(), fps: +(fpsN / fpsAcc).toFixed(1) });
       // auto quality: if the phone can't hold ~45 fps during play for ~1.5 s, drop to DPR 1, then drop the post pass
       if (api.autoDpr !== false && api.stats.fps < 45 && (dprCap > 1 || post) && (typeof state === 'undefined' || state === 'play')) {
-        if (++slow >= 3) { slow = 0; if (dprCap > 1) { dprCap = 1; onResize(); } else { setPost(null); api.stats.postOff = true; } } } else slow = 0;
+        if (++slow >= 3) { slow = 0; if (dprCap > 1) { dprCap = 1; resizeNext = true; } else { setPost(null); api.stats.postOff = true; } } } else slow = 0;
       frames = 0; msAcc = 0; fpsAcc = 0; fpsN = 0; }
   }
   function bench(n = 60) {                              // ms per frame including GPU: each frame is forced to finish with a 1-pixel readback
