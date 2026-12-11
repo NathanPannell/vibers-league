@@ -62,7 +62,7 @@ Read `packs/README.md` before using one: what each needs at the bell, how long i
 - **No clutter.** Score plus at most one line or meter on screen. Communicate events with a sound and a small effect at the moment they happen, not with trackers.
 - **Every time you add something, name what it replaces, or push back.**
 - **Report in single-sentence bullets,** only changes the user needs to know about. End every round with 2–4 proposed decisions ("cut X", "add Y", "streamline Z") the user can pick from.
-- **UI:** start from a template UI kit flavor (`THEME.ui`: glass, clay or skeuo) chosen to match the art.
+- **UI:** pick a template UI kit flavor to match the art (`THEME.ui`): `arcade` (Supercell-style chunky outlined type, yellow Play button; the default), `clay` (puffy, extruded type), `glass` (frosted, Apple-Arcade-like) or `zen` (Alto's-style, nearly invisible). Preview with `?ui=zen`. Packs add card lines with `uiLine()`.
 
 ## Two-chat mode: you are the PRIMARY (the default from VBL 002)
 
