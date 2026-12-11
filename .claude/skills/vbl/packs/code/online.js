@@ -99,7 +99,7 @@ const NET = (() => {
     if(!active && !status) return;
     if(state === 'title' || (state === 'over' && !active)){
       if(state === 'title' && active){ panelBg(); text(THEME.name, CX, CY - big * 2.3, big * 1.1); if(code) text(code, CX, CY - big * 0.9, big * 1.6, THEME.accent, 900); }
-      text(status, CX, CY + (active ? big * 0.2 : big * 2.2), small, '#cfe', 600);
+      (active ? text : uiLine)(status, CX, CY + (active ? big * 0.2 : big * 2.2), small, '#cfe', 600);
     }
   });
   function panelBg(){ ctx.fillStyle = THEME.bg; ctx.fillRect(0, 0, W, H); }

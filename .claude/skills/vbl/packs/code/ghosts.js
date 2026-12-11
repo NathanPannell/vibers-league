@@ -173,7 +173,7 @@ const GH = (() => {
     if(state === 'title' || (state === 'over' && overT > 0.5)){
       const n = lobby.playing, w = lobby.waiting;
       const line = online ? `You are ${name} · ${n} playing now${w ? ` · ${w} waiting to race` : ''}` : `You are ${name}`;
-      text(line, CX, H - small * 4.6, small, 'rgba(255,255,255,.75)', 700);
+      uiLine(line, CX, H - small * 4.6, small, 'rgba(255,255,255,.75)', 700);
       if(state === 'over' && room !== 'solo') drawResults(mid, small);
       if(state === 'title') return;
     }
@@ -192,12 +192,12 @@ const GH = (() => {
       text(room === 'solo' ? `LIVE · ${live.size + 1}` : `RACE · ${live.size + 1}`, x, y0, small * 0.9, THEME.accent, 800, 'right');
       rows.forEach((r, n) => text(`${r.name}  ${r.score}${r.st === 'dead' ? ' ✕' : ''}`, x, y0 + (n + 1) * small * 1.25, small * 0.9, r.you ? THEME.accent : 'rgba(255,255,255,.8)', 700, 'right'));
     }
-    if(state === 'over' && rank && room === 'solo') text(`#${rank} in the room today`, CX, CY + mid * 3, mid, THEME.accent, 800);
+    if(state === 'over' && rank && room === 'solo') uiLine(`#${rank} in the room today`, CX, CY + mid * 3, mid, THEME.accent, 800);
   });
   function drawResults(mid, small){
     const rows = [...live.values(), { name: name, score: players[0] ? players[0].score : 0, st: 'dead', you: 1 }].sort((a, b) => b.score - a.score);
     const place = rows.findIndex(r => r.you) + 1, running = rows.filter(r => r.st === 'play').length;
-    text(`${ord(place)} of ${rows.length} in this race` + (running ? ` · ${running} still running` : ''), CX, CY + mid * 3, mid, THEME.accent, 800);
+    uiLine(`${ord(place)} of ${rows.length} in this race` + (running ? ` · ${running} still running` : ''), CX, CY + mid * 3, mid, THEME.accent, 800);
   }
 
   // projector view: ?screen=1

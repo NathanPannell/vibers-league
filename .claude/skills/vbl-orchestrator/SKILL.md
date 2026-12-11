@@ -29,7 +29,7 @@ Kit: `C:\repo\vibers-league-workspace\vibers-league` (`bin/`, this skill). Game 
 1. **Name this chat "VBL orchestrator".** Use `mcp__ccd_session_mgmt__set_session_title` with `session_id: "self"`; if that tool is missing, ask the user to rename it in the sidebar. Then find the primary with `ListAgents`: the session named "VBL primary". From then on `SendMessage` to that name.
 2. **Read** `CONTRACT.md` and `DIRECTION.md` in the game folder, `reference/STYLE.md` and the shots in `reference/` (open at least the chef sheet, the rat variants and the in-game phone shot). Run `node bin/track.mjs now` for the clock.
 3. **If DIRECTION.md is still blank,** wait for the primary's first message (it writes the direction within ~5 minutes of the bell). Start nothing generic.
-4. **Spawn one looping agent per asset family**, at most 5, all in one message, as background agents of type `vbl-asset-loop`. A typical split is hero characters, enemies and props, environment and board look, music + sfx + voice, and screens (UI). Every brief contains:
+4. **Spawn one looping agent per asset family**, **at most 3 at a time** (more overloads the user's machine), all in one message, as background agents of type `vbl-asset-loop`. A typical split is characters and props, world look, and music + sfx. Screens (UI) start from the template UI kit flavor, so they rarely need an agent; when they do, they take the slot of whichever family is already decent. **Breadth first:** get every family to decent before any one goes past it. **Music gets a real arrangement** (`AUD.compose`, several minutes, layers that change with intensity), not a short loop. Every brief contains:
    - the family, and the files it owns (e.g. `rats.js`, built in `work/rats/`);
    - its rows from `CONTRACT.md`, verbatim;
    - DIRECTION.md's look and sound lines, plus the reference shots to match;
@@ -61,6 +61,16 @@ When an agent reports a version:
 4. **Every round, check DIRECTION.md** for changes (compare its mtime). A changed "Wanted next" line reorders the queue.
 5. **User feedback** ("the cat looks bad", "music is a 3-second loop") goes straight to the right agent as its next goal. Tell the user in one line who's on it.
 6. **Log** `node bin/track.mjs log note "" "<family> v<n> published"` for each publish, so the timeline shows art progress beside gameplay.
+
+## Talking to the user: an art checklist every round
+
+After each round (about every 6–8 minutes) post a short checklist to the user, one line per family, nothing else:
+
+- ✅ done: `<family> v<n>`: what is good now
+- 🔄 next round: `<family>`: the one goal it is on
+- ⏳ not started
+
+Then two or three one-line choices for the user to pick from ("cut the rain splashes, they add clutter", "add a hit flash on the cat", "make the music darker"). No long reports.
 
 ## Talking to the primary (one or two sentences, only when it matters)
 

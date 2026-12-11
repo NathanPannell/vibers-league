@@ -45,11 +45,11 @@ const LB = (() => {
   });
   on('draw', ({ big, mid, small }) => {
     if(!topList || state === 'play') return;
-    if(state === 'title' && topList[0]) text(`World best: ${topList[0].name} ${topList[0].score}`, CX, CY + big * 0.7 + small * 1.6, small, THEME.accent, 700);
+    if(state === 'title' && topList[0]) uiLine(`World best: ${topList[0].name} ${topList[0].score}`, CX, CY + big * 0.7 + small * 1.6, small, THEME.accent, 700);
     if(state !== 'over' || players.length !== 1) return;
     const wide = W >= 760, n = Math.min(topList.length, wide ? 10 : 5);
     const x = wide ? W - Math.max(150, U * 22) : CX, y0 = wide ? CY - n * small * 0.7 : H * 0.075;
-    if(!wide){ text(rank ? `You're #${rank} in the world` : (topList.length ? `World top: ${topList.slice(0, 3).map(r => `${r.name} ${r.score}`).join(' · ')}` : 'Be the first on the world board'), CX, y0 + small * 3.3, small, THEME.accent, 700); return; }
+    if(!wide){ uiLine(rank ? `You're #${rank} in the world` : (topList.length ? `World top: ${topList.slice(0, 3).map(r => `${r.name} ${r.score}`).join(' · ')}` : 'Be the first on the world board'), CX, y0 + small * 3.3, small, THEME.accent, 700); return; }
     text('WORLD TOP 10', x, y0 - small * 1.8, small, THEME.accent, 800);
     topList.slice(0, n).forEach((r, i) => text(`${String(i + 1).padStart(2)}. ${r.name.padEnd(3)} ${r.score}`, x, y0 + i * small * 1.4, small,
       rank === i + 1 ? THEME.accent : 'rgba(255,255,255,.85)', 600));

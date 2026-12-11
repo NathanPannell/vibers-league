@@ -25,6 +25,84 @@
   #modes button{border:0;border-radius:14px;font:800 18px system-ui;padding:14px 20px;cursor:pointer;white-space:nowrap;color:#04121f}
   #modes small{display:block;font-weight:600;font-size:11px;opacity:.75}
   #share{left:50%;bottom:9%;transform:translateX(-50%);background:#ffd34d;color:#1a1400;border:0;border-radius:999px;font:700 16px system-ui;padding:12px 22px;cursor:pointer}
+  #hud,#scr,#toast,#hint{display:none}
+
+  /* ============ UI KIT (THEME.ui = glass | clay | skeuo; ?ui=clay to preview) ============ */
+  body.uk #hud{display:flex;position:fixed;z-index:2;top:max(12px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);gap:10px;pointer-events:none}
+  body.uk #hud[hidden],body.uk #scr[hidden]{display:none}
+  body.uk .sc{min-width:64px;padding:6px 18px;text-align:center;font:800 clamp(24px,6vw,34px)/1.1 var(--fd);letter-spacing:-.01em;font-variant-numeric:tabular-nums;color:var(--ink);display:flex;align-items:center;gap:8px}
+  body.uk .sc i{width:10px;height:10px;border-radius:50%;background:var(--c)}
+  body.uk .sc.out{opacity:.4}
+  body.uk .bump{animation:bump .28s cubic-bezier(.3,1.8,.5,1)}
+  @keyframes bump{0%{transform:scale(1)}40%{transform:scale(1.22)}100%{transform:scale(1)}}
+  body.uk #mute{display:grid;place-items:center;width:44px;height:44px;padding:0;border-radius:50%;top:max(12px,env(safe-area-inset-top));right:12px;font-size:0}
+  body.uk #mute svg{width:20px;height:20px}
+  body.uk #toast,body.uk #hint{display:block;position:fixed;z-index:2;left:50%;transform:translate(-50%,8px) scale(.96);opacity:0;transition:opacity .25s,transform .25s;pointer-events:none;padding:10px 20px;font:700 clamp(15px,3.6vw,19px)/1.2 var(--fb);white-space:nowrap;max-width:92vw;overflow:hidden;text-overflow:ellipsis}
+  body.uk #toast{top:38%;font:800 clamp(22px,6vw,32px)/1.1 var(--fd)}
+  body.uk #hint{bottom:max(28px,calc(env(safe-area-inset-bottom) + 16px))}
+  body.uk #toast.on,body.uk #hint.on{opacity:1;transform:translate(-50%,0) scale(1)}
+  body.uk #hint b{color:var(--c)}
+  body.uk #scr,body.uk .card,body.uk .card *{box-sizing:border-box}
+  body.uk #scr{display:grid;place-items:center;position:fixed;inset:0;z-index:2;padding:20px;background:var(--dim)}
+  body.uk .card{width:min(420px,100%);padding:28px 24px 22px;text-align:center;color:var(--ink);font:500 16px/1.4 var(--fb)}
+  body.uk .card.pop{animation:pop .35s cubic-bezier(.2,1.4,.4,1)}
+  @keyframes pop{0%{opacity:0;transform:translateY(14px) scale(.94)}100%{opacity:1;transform:none}}
+  body.uk .card h1{margin:0;font:900 clamp(32px,9vw,46px)/1 var(--fd);letter-spacing:-.02em}
+  body.uk .card .ey{font:800 12px/1 var(--fb);letter-spacing:.16em;text-transform:uppercase;color:var(--soft);margin:0 0 10px}
+  body.uk .card .big{font:900 clamp(56px,17vw,84px)/1 var(--fd);margin:14px 0 4px;font-variant-numeric:tabular-nums}
+  body.uk .card .sub{margin:2px 0 0;color:var(--soft);font-weight:700}
+  body.uk .card .sub.hot{color:var(--hot)}
+  body.uk .card ul{list-style:none;padding:0;margin:16px 0 0;color:var(--soft)}
+  body.uk .card li{margin:4px 0}
+  body.uk .card .row{display:flex;justify-content:center;gap:22px;margin:14px 0 4px}
+  body.uk .card .row div{font:900 clamp(34px,10vw,48px)/1 var(--fd);color:var(--c)}
+  body.uk .card .row small{display:block;font:700 12px var(--fb);letter-spacing:.12em;color:var(--soft)}
+  body.uk #sn:empty{display:none}
+  body.uk #sn{margin-top:14px;color:var(--hot);font-weight:700;font-size:15px}
+  body.uk #sn p{margin:3px 0}
+  body.uk .card #modes{position:static;transform:none;width:auto;max-width:none;margin:20px 0 0;display:flex;gap:10px;justify-content:center}
+  body.uk .card #modes[hidden]{display:none}
+  body.uk .card #modes button{flex:1 1 0;min-width:0;padding:14px 10px;font:800 17px/1.1 var(--fd);color:var(--btxt);border-radius:var(--r2);cursor:pointer}
+  body.uk .card #modes small{font:600 11px/1.2 var(--fb);opacity:.8;margin-top:3px}
+  body.uk .card #share{position:static;transform:none;margin:14px auto 0;display:block;padding:11px 22px;font:700 15px var(--fb);border-radius:999px;cursor:pointer}
+  body.uk .card #share[hidden]{display:none}
+  body.uk #st{margin:18px 0 0;font:700 14px var(--fb);color:var(--soft);letter-spacing:.04em}
+  body.uk #st:empty{display:none}
+  body.uk #st.pulse{animation:pulse 1.6s ease-in-out infinite}
+  @keyframes pulse{50%{opacity:.45}}
+
+  /* ---- glass: frosted, bright edge, colour bleeding through ---- */
+  body.ui-glass{--fd:'Inter',system-ui,sans-serif;--fb:'Inter',system-ui,sans-serif;--ink:#fff;--soft:rgba(255,255,255,.72);--hot:#fff;--dim:rgba(8,10,20,.28);--btxt:#fff;--r2:18px}
+  body.ui-glass .gl,body.ui-glass .card,body.ui-glass #mute,body.ui-glass #toast,body.ui-glass #hint,body.ui-glass .sc{background:linear-gradient(135deg,rgba(255,255,255,.26),rgba(255,255,255,.07));-webkit-backdrop-filter:blur(22px) saturate(180%);backdrop-filter:blur(22px) saturate(180%);border:1px solid rgba(255,255,255,.38);box-shadow:inset 0 1px 0 rgba(255,255,255,.65),inset 0 -1px 0 rgba(255,255,255,.12),0 18px 50px rgba(0,0,0,.28);color:#fff}
+  body.ui-glass .card{border-radius:30px}
+  body.ui-glass .sc,body.ui-glass #toast,body.ui-glass #hint{border-radius:999px}
+  body.ui-glass .card h1,body.ui-glass .card .big{text-shadow:0 2px 18px rgba(0,0,0,.25)}
+  body.ui-glass .card #modes button{background:linear-gradient(180deg,color-mix(in srgb,var(--c) 75%,#fff 25%),color-mix(in srgb,var(--c) 70%,transparent));border:1px solid rgba(255,255,255,.55);box-shadow:inset 0 1px 0 rgba(255,255,255,.7),0 8px 22px color-mix(in srgb,var(--c) 45%,transparent);text-shadow:0 1px 6px rgba(0,0,0,.25)}
+  body.ui-glass .card #share{background:rgba(255,255,255,.9);color:#111;border:0}
+  body.ui-glass button:active{transform:scale(.96)}
+
+  /* ---- clay: puffy, soft, matte pastel ---- */
+  body.ui-clay{--fd:'Baloo 2',system-ui,sans-serif;--fb:'Baloo 2',system-ui,sans-serif;--ink:#3b2b4f;--soft:#7d6a8f;--hot:#e2577b;--dim:rgba(40,20,60,.22);--btxt:#2c1f3d;--r2:22px}
+  body.ui-clay .card,body.ui-clay #mute,body.ui-clay #toast,body.ui-clay #hint,body.ui-clay .sc{background:#fff4ea;color:#3b2b4f;border:0;box-shadow:0 14px 28px rgba(60,30,80,.28),inset 0 -7px 12px rgba(150,100,150,.22),inset 0 6px 10px rgba(255,255,255,.95)}
+  body.ui-clay .card{border-radius:36px;padding-top:30px}
+  body.ui-clay .sc,body.ui-clay #toast,body.ui-clay #hint{border-radius:999px}
+  body.ui-clay .card #modes button{background:var(--c);border:0;box-shadow:0 8px 0 color-mix(in srgb,var(--c) 70%,#000 30%),0 14px 22px rgba(60,30,80,.25),inset 0 -6px 10px rgba(0,0,0,.14),inset 0 5px 8px rgba(255,255,255,.55);transition:transform .08s,box-shadow .08s}
+  body.ui-clay .card #modes button:active{transform:translateY(6px) scaleX(1.04);box-shadow:0 2px 0 color-mix(in srgb,var(--c) 70%,#000 30%),0 6px 10px rgba(60,30,80,.2),inset 0 -6px 10px rgba(0,0,0,.14),inset 0 5px 8px rgba(255,255,255,.55)}
+  body.ui-clay .card #share{background:#3b2b4f;color:#fff4ea;border:0;box-shadow:0 6px 0 #21162e,inset 0 4px 6px rgba(255,255,255,.25)}
+  body.ui-clay .card h1{font-weight:800;letter-spacing:0}
+  body.ui-clay .card .big{font-weight:800}
+
+  /* ---- skeuo: paper panel, engraved type, physical keys, LCD score ---- */
+  body.ui-skeuo{--fd:'Fraunces',Georgia,serif;--fb:'Inter',system-ui,sans-serif;--ink:#3a3024;--soft:#7a6a55;--hot:#b0412e;--dim:rgba(10,8,5,.45);--btxt:#fff;--r2:12px}
+  body.ui-skeuo .card{border-radius:18px;background:repeating-linear-gradient(0deg,rgba(0,0,0,.018) 0 2px,transparent 2px 4px),linear-gradient(#f7f2e8,#e6ddcc);border:1px solid #b8aa92;box-shadow:inset 0 1px 0 #fff,inset 0 0 0 6px rgba(255,255,255,.35),0 3px 0 #9d8f77,0 24px 50px rgba(0,0,0,.5)}
+  body.ui-skeuo .card h1,body.ui-skeuo .card .big{text-shadow:0 1px 0 #fff,0 -1px 0 rgba(0,0,0,.18)}
+  body.ui-skeuo .sc{background:linear-gradient(#1d2318,#2a3322);border:2px solid #0d100a;border-radius:10px;box-shadow:inset 0 3px 8px rgba(0,0,0,.7),0 1px 0 rgba(255,255,255,.25),0 0 0 3px #5b5143,0 0 0 4px #2a241c;color:#b7f27a;text-shadow:0 0 10px rgba(183,242,122,.55);font-family:'Inter',system-ui,sans-serif;font-weight:800}
+  body.ui-skeuo #mute,body.ui-skeuo #toast,body.ui-skeuo #hint{background:linear-gradient(#f7f2e8,#ddd2bf);color:#3a3024;border:1px solid #a7987e;box-shadow:inset 0 1px 0 #fff,0 2px 0 #8c7f68,0 8px 18px rgba(0,0,0,.35)}
+  body.ui-skeuo #toast,body.ui-skeuo #hint{border-radius:12px}
+  body.ui-skeuo .card #modes button{background:linear-gradient(color-mix(in srgb,var(--c) 70%,#fff 30%),var(--c) 55%,color-mix(in srgb,var(--c) 80%,#000 20%));border:1px solid color-mix(in srgb,var(--c) 55%,#000 45%);box-shadow:inset 0 1px 0 rgba(255,255,255,.6),0 5px 0 color-mix(in srgb,var(--c) 50%,#000 50%),0 10px 16px rgba(0,0,0,.3);text-shadow:0 -1px 0 rgba(0,0,0,.35);transition:transform .06s,box-shadow .06s}
+  body.ui-skeuo .card #modes button:active{transform:translateY(4px);box-shadow:inset 0 1px 0 rgba(255,255,255,.4),0 1px 0 color-mix(in srgb,var(--c) 50%,#000 50%),0 3px 6px rgba(0,0,0,.3)}
+  body.ui-skeuo .card #share{background:linear-gradient(#4a4034,#2d261e);color:#f3ead8;border:1px solid #1a150f;box-shadow:inset 0 1px 0 rgba(255,255,255,.25),0 4px 0 #120e0a}
+  body.ui-skeuo .card .ey{color:#9a856a}
 </style>
 </head>
 <body>
@@ -32,6 +110,10 @@
 <button id="mute" class="ui" aria-label="Toggle sound">🔊 Sound</button>
 <div id="modes" class="ui"></div>
 <button id="share" class="ui" hidden>Share score</button>
+<div id="hud" hidden></div>
+<div id="toast" aria-live="polite"></div>
+<div id="hint"></div>
+<div id="scr" hidden><div class="card"><div id="sx"></div><div id="sn"></div><p id="st"></p></div></div>
 <!-- Art, animation, music, UI: assets.js loads the files the orchestrator chat publishes (two-chat mode). Never edit it from the primary. -->
 <script src="assets.js"></script>
 <script>
@@ -49,6 +131,7 @@ const THEME = {
   key: '__SLUG__',                                          // localStorage prefix
   music: true,                                              // procedural music loop during play (respects mute)
   hintCol: '#cfe',                                          // how-to and hint text colour: make it dark on light (material) backdrops
+  ui: 'glass',                                              // UI kit flavor for HUD + screens: 'glass' | 'clay' | 'skeuo' | 'canvas' (old plain text). ?ui=clay previews one.
 };
 // Modes shown on the title screen. Remove 'duo' if it doesn't fit the game.
 const MODES = [
@@ -73,10 +156,27 @@ const store = {
   set: (k, v) => { try { localStorage.setItem(THEME.key + k, JSON.stringify(v)); } catch {} },
 };
 
+// ---------- UI kit: HUD and screens as styled HTML over the canvas ----------
+// The game only sets state; uiFrame() turns it into a score pill, toasts and one card per screen.
+// Packs add a line to the current card with uiLine(s, ...textArgs) (falls back to canvas text in 'canvas' mode).
+const UIK = (() => {
+  const flavor = new URLSearchParams(location.search).get('ui') || THEME.ui || 'glass';
+  const on = flavor !== 'canvas';
+  const FONTS = { glass: 'Inter:wght@500;700;800;900', clay: 'Baloo+2:wght@500;700;800', skeuo: 'Fraunces:opsz,wght@9..144,700;9..144,900&family=Inter:wght@500;700;800' };
+  if(on){
+    document.body.classList.add('uk', 'ui-' + flavor);
+    if(FONTS[flavor]){ const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = `https://fonts.googleapis.com/css2?family=${FONTS[flavor]}&display=swap`; document.head.appendChild(l); }
+  }
+  const font = { glass: "'Inter',system-ui,sans-serif", clay: "'Baloo 2',system-ui,sans-serif", skeuo: "'Inter',system-ui,sans-serif" }[flavor] || 'system-ui,-apple-system,Segoe UI,sans-serif';
+  return { on, flavor, font, notes: [], last: {} };
+})();
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const SPK = m => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor"/>${m ? '<path d="M17 9l5 6M22 9l-5 6"/>' : '<path d="M16.5 8.5a5 5 0 0 1 0 7M19.5 5.5a9 9 0 0 1 0 13"/>'}</svg>`;
+
 // ---------- audio (created on first input) ----------
 const muteBtn = document.getElementById('mute');
 let AC = null, muted = store.get('muted', false);
-const setMute = () => muteBtn.textContent = muted ? '🔇 Muted' : '🔊 Sound';
+const setMute = () => { if(UIK.on){ muteBtn.innerHTML = SPK(muted); muteBtn.setAttribute('aria-pressed', muted); } else muteBtn.textContent = muted ? '🔇 Muted' : '🔊 Sound'; };
 setMute();
 function audio(){ if(!AC){ try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch {} } if(AC && AC.state === 'suspended') AC.resume(); }
 function tone(f, d=0.08, type='sine', vol=0.15, slide=0, delay=0){
@@ -124,6 +224,9 @@ const music = (() => {
 
 // ---------- DOM buttons ----------
 const modesEl = document.getElementById('modes'), shareBtn = document.getElementById('share');
+const scrEl = document.getElementById('scr'), cardEl = scrEl.firstElementChild, hudEl = document.getElementById('hud'), toastEl = document.getElementById('toast'), hintEl = document.getElementById('hint');
+if(UIK.on){ cardEl.insertBefore(modesEl, document.getElementById('st')); cardEl.insertBefore(shareBtn, document.getElementById('st'));
+  scrEl.addEventListener('pointerdown', e => { if(e.target.closest('button,input,a')) return; e.preventDefault(); press(0); }); }
 for(const el of [muteBtn, modesEl, shareBtn]) el.addEventListener('pointerdown', e => e.stopPropagation());
 muteBtn.addEventListener('click', e => { e.stopPropagation(); muted = !muted; store.set('muted', muted); setMute(); audio(); });
 function buildModes(){                       // called after packs load, so packs can add modes
@@ -131,7 +234,7 @@ function buildModes(){                       // called after packs load, so pack
   MODES.forEach((m, i) => {
     const b = document.createElement('button');
     b.innerHTML = m.label + (m.sub ? `<small>${m.sub}</small>` : '');
-    b.style.background = THEME.players[i % THEME.players.length];
+    b.style.setProperty('--c', THEME.players[i % THEME.players.length]); if(!UIK.on) b.style.background = THEME.players[i % THEME.players.length];
     b.addEventListener('click', e => { e.stopPropagation(); (m.onPick || start)(m.id); });
     modesEl.appendChild(b);
   });
@@ -267,8 +370,9 @@ function burst(x, y, col, n=12, sp=1){
     parts.push({ x, y, vx: Math.cos(a)*v, vy: Math.sin(a)*v, life: 0.5 + Math.random()*0.4, col }); }
 }
 function floatText(s, x, y, col='#fff', life=0.8){ floats.push({ s, x, y, col, life }); }
+function uiLine(s, ...a){ if(UIK.on){ if(s) UIK.notes.push(s); } else text(s, ...a); }   // packs: an extra line on the title / game-over card
 function text(s, x, y, size, col=THEME.fg, weight=700, align='center'){
-  ctx.fillStyle = col; ctx.font = `${weight} ${size}px system-ui,-apple-system,Segoe UI,sans-serif`;
+  ctx.fillStyle = col; ctx.font = `${weight} ${size}px ${UIK.font}`;
   ctx.textAlign = align; ctx.textBaseline = 'middle'; ctx.fillText(s, x, y, W*0.94);   // maxWidth: long lines squeeze instead of running off a phone
 }
 const difficulty = () => Math.min(1, t / 60);            // 0 → 1 over the first minute
@@ -346,6 +450,7 @@ function draw(){
   if(flashA > 0){ ctx.globalAlpha = flashA; ctx.fillStyle = flashC; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1; }
 
   const online = players.some(q => q.remote);
+  if(UIK.on){ UIK.notes = []; emit('draw', { big, mid, small, topY }); uiFrame(online); return; }
   if(state === 'play'){
     if(players.length === 1){
       const p = players[0];
@@ -386,6 +491,45 @@ function draw(){
   }
   emit('draw', { big, mid, small, topY });
 }
+// ---------- UI kit frame: only touches the DOM when something changed ----------
+function setIf(k, v, f){ if(UIK.last[k] !== v){ UIK.last[k] = v; f(v); return true; } return false; }
+function uiFrame(online){
+  const solo = players.length === 1, locals = players.filter(q => !q.remote);
+  // HUD: one score pill (one per player in multiplayer). Nothing else lives on screen during play.
+  const showHud = state === 'play' && !inputLock;
+  setIf('hudOn', showHud, v => hudEl.hidden = !v);
+  if(showHud){
+    const key = players.map(p => p.score + (p.alive ? '' : 'x')).join('|');
+    if(setIf('hudN', players.length, () => { hudEl.innerHTML = players.map(p => `<div class="sc">${solo ? '' : '<i></i>'}<span></span></div>`).join('');
+      [...hudEl.children].forEach((el, i) => el.style.setProperty('--c', players[i].col)); UIK.last.hud = null; })){}
+    setIf('hud', key, () => players.forEach((p, i) => { const el = hudEl.children[i], sp = el.lastChild, v = String(p.score);
+      if(sp.textContent !== v){ sp.textContent = v; el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump'); }
+      el.classList.toggle('out', !p.alive); }));
+  }
+  // Toasts: level-up in the middle, the control hint at the bottom for the first seconds.
+  const toast = state === 'play' && levelT > 0 && level > 1 && !paused ? `Level ${level}` : '';   // level 1 needs no announcement
+  setIf('toast', toast, v => { if(v) toastEl.textContent = v; toastEl.classList.toggle('on', !!v); });
+  let hint = '';
+  if(state === 'play' && t < 4.5 && !paused && !inputLock)
+    hint = locals.length === 1 ? esc(THEME.hint) : (W < 600 ? `<b style="--c:${players[0].col}">P1</b> tap left · <b style="--c:${players[1].col}">P2</b> tap right` : `<b style="--c:${players[0].col}">P1</b> left half · A &nbsp;·&nbsp; <b style="--c:${players[1].col}">P2</b> right half · L`);
+  setIf('hint', hint, v => { if(v) hintEl.innerHTML = v; hintEl.classList.toggle('on', !!v); });
+  // Screens: title, paused, game over. Packs that own the screen set inputLock and the card steps aside.
+  let scr = '', tap = '';
+  if(inputLock) scr = '';
+  else if(state === 'title'){
+    scr = `<h1>${esc(THEME.name)}</h1><ul>${THEME.howTo.map(l => `<li>${esc(l)}</li>`).join('')}</ul>` + (best ? `<p class="sub" style="margin-top:12px">Best ${best}</p>` : '');
+    tap = MODES.length > 1 ? 'or tap anywhere for 1 player' : 'Tap anywhere to start';
+  } else if(state === 'play' && paused){ scr = '<h1>Paused</h1>'; tap = 'Tap to resume'; }
+  else if(state === 'over'){
+    if(solo) scr = `<p class="ey">Game over</p><h1 class="big">${players[0].score}</h1>` + (newBest ? '<p class="sub hot">New best!</p>' : `<p class="sub">Best ${best}</p>`);
+    else { const w = winner();
+      scr = `<p class="ey">Round over</p><h1>${w ? `Player ${w.id} wins` : 'Draw'}</h1><div class="row">${players.map(p => `<div style="--c:${p.col}">${p.score}<small>P${p.id}</small></div>`).join('')}</div><p class="sub">Series ${players.map(p => series[p.id - 1]).join(' – ')}</p>`; }
+    tap = overT > 0.5 ? 'Tap to play again' : '';
+  }
+  if(setIf('scr', scr, v => { scrEl.hidden = !v; if(v){ document.getElementById('sx').innerHTML = v; cardEl.classList.remove('pop'); void cardEl.offsetWidth; cardEl.classList.add('pop'); } })){}
+  setIf('tap', tap, v => { const el = document.getElementById('st'); el.textContent = v; el.classList.toggle('pulse', !!v); });
+  setIf('notes', UIK.notes.join('\n'), v => { document.getElementById('sn').innerHTML = UIK.notes.map(n => `<p>${esc(n)}</p>`).join(''); });
+}
 // ===================================================================
 // PACKS: bin/add-pack.sh inserts pack code below this line.
 // @@PACKS@@
@@ -397,7 +541,7 @@ function loop(now){ const dt = Math.min(0.05, (now - last)/1000); last = now; up
 requestAnimationFrame(loop);
 
 // Test hook for automated checks (read-only use): window.__game.state etc.
-window.__game = { get state(){ return state; }, get players(){ return players; }, get t(){ return t; }, get mode(){ return mode; }, start, press, kill, shareCard };
+window.__game = { get state(){ return state; }, get players(){ return players; }, get t(){ return t; }, get mode(){ return mode; }, start, press, kill, shareCard, get ui(){ return UIK.flavor; } };
 })();
 </script>
 <script defer src="/_vercel/insights/script.js"></script>

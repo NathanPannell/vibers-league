@@ -54,6 +54,16 @@ Read `packs/README.md` before using one: what each needs at the bell, how long i
 - **3D:** the `vbl-3d-artist` agent and the `world3d` pack (three.js r186 from a CDN, clay/candy/ink looks, jelly/glass/clay materials, diorama or chase camera, ghosts wired): [packs/art/README-3d.md](packs/art/README-3d.md). 2D + materials is the safer default; 3D pays off for diorama hoppers, lane runners, toy and tabletop briefs.
 - **Music:** `AUD.compose({ base: 'boss'|'lofiS'|'chase', seed, minutes })` makes a several-minute arranged song on demand (user's favourites: sampled lofi, boss, chase; never chip or toon).
 
+## The user's taste and how to report (from the dry-run 01–04 post-mortem)
+
+- **Simple beats rich.** One intuitive mechanic, like dry runs 01–02. Take the brief's verb, not its story; no story building.
+- **Look:** right after the brief, propose 2D, 2.5D or 3D plus one striking art style or texture that fits it (pick from 2–3 options). Visually intriguing with a high ceiling. **Never pixel art.**
+- **After the twist, one cohesive loop.** The twist changes one word of the loop sentence, not the setting. At most one setting change after 30:00.
+- **No clutter.** Score plus at most one line or meter on screen. Communicate events with a sound and a small effect at the moment they happen, not with trackers.
+- **Every time you add something, name what it replaces, or push back.**
+- **Report in single-sentence bullets,** only changes the user needs to know about. End every round with 2–4 proposed decisions ("cut X", "add Y", "streamline Z") the user can pick from.
+- **UI:** start from a template UI kit flavor (`THEME.ui`: glass, clay or skeuo) chosen to match the art.
+
 ## Two-chat mode: you are the PRIMARY (the default from VBL 002)
 
 The user runs two chats in this kit folder: you, **VBL primary** (gameplay), and **VBL orchestrator** (art, animation, models, music, sfx, voice, UI), which uses the `vbl-orchestrator` skill and its own looping agents. Full startup in `RUNBOOK.md`, "Two-chat mode".
