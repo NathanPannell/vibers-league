@@ -24,7 +24,7 @@ if [ "$url" != "https://$slug.vercel.app" ]; then sed -i "s|https://$slug.vercel
 vercel project web-analytics enable >/dev/null 2>&1 && lap "Web Analytics on" || lap "WARN: web-analytics enable failed; turn it on in the dashboard"
 chrome="/c/Program Files/Google/Chrome/Application/chrome.exe"
 if [ -x "$chrome" ]; then
-  "$chrome" --headless=new --disable-gpu --hide-scrollbars --screenshot="$(cygpath -m "$PWD")/og.png" --window-size=1200,630 \
+  "$chrome" --headless=new --mute-audio --disable-gpu --hide-scrollbars --screenshot="$(cygpath -m "$PWD")/og.png" --window-size=1200,630 \
     --virtual-time-budget=1500 "file:///$(cygpath -m "$PWD")/index.html" >/dev/null 2>&1 && lap "og.png" || lap "WARN: og.png not made"
 fi
 "$kit/bin/ship.sh" "Analytics + share image" | sed 's/^/  /'

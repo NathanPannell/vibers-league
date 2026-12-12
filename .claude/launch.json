@@ -56,6 +56,46 @@
         "../dryruns/vbl-dry-2"
       ],
       "port": 5177
+    },
+    {
+      "name": "kit",
+      "runtimeExecutable": "python",
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "5178",
+        "--bind",
+        "127.0.0.1",
+        "--directory",
+        "."
+      ],
+      "port": 5178
+    },
+    {
+      "name": "dry4",
+      "runtimeExecutable": "python",
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "5179",
+        "--bind",
+        "127.0.0.1",
+        "--directory",
+        "../dryruns/vbl-dry-4"
+      ],
+      "port": 5179
+    },
+    {
+      "name": "dryruns-site",
+      "runtimeExecutable": "python",
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "5181",
+        "--directory",
+        "C:/repo/vbl-dry-runs-workspace/vbl-dry-runs"
+      ],
+      "port": 5181
     }
   ]
 }

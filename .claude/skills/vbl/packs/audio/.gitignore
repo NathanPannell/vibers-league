@@ -1,0 +1,7 @@
+renders/*.wav
+!renders/chase_full.wav
+!renders/lofi_full.wav
+!renders/mix_chip.wav
+!renders/long_boss.wav
+!renders/long_lofiS.wav
+!renders/long_chase.wav

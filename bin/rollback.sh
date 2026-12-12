@@ -13,4 +13,5 @@ live(){ curl -s -H 'Cache-Control: no-cache' "$url/?r=$RANDOM" | sha1sum | cut -
 h0=$(live); t0=$(date +%s%3N)
 if [ "$n" = 0 ]; then vercel promote "$target" --yes >/dev/null 2>&1; else vercel rollback "$target" --yes >/dev/null 2>&1; fi || { echo "STOP: rollback to $target failed"; exit 1; }
 for i in $(seq 40); do [ "$(live)" != "$h0" ] && break; sleep 0.5; done
+node "$(dirname "$0")/track.mjs" log rollback $(( $(date +%s%3N) - t0 )) "$target" 2>/dev/null || true
 echo "LIVE again: $target in $(( $(date +%s%3N) - t0 )) ms. Note: later ship.sh deploys do not auto-promote after a rollback; run rollback.sh 0 or vercel promote <url>."

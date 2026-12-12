@@ -1,0 +1,53 @@
+{
+  "long": [
+    {
+      "name": "boss-1",
+      "title": "Epic boss fight — composed #1 (epic, D minor, 155 bpm)",
+      "composed": {
+        "base": "boss",
+        "seed": "1",
+        "mood": "epic",
+        "key": "D",
+        "bpm": 155,
+        "keyChange": true,
+        "bars": 116
+      },
+      "secs": 30,
+      "loopAt": 171.6,
+      "bars": 116,
+      "distinct": 101,
+      "repeats8": 0,
+      "repeats8ramp": 0,
+      "peak": -5.0305583866305925,
+      "rms": -21.370333378561213,
+      "crest": 16.33977499193062,
+      "st400max": -16.684117915106768,
+      "hf4": 0.8326909477330756,
+      "hf8": 0.3903952080182926,
+      "knee": 0,
+      "composeMs": 14.200000002980232,
+      "renderMs": 11288.90000000596,
+      "map": [
+        {
+          "t": 0,
+          "sec": "intro",
+          "kind": "intro",
+          "bars": 8,
+          "L": 1,
+          "layers": "pad+drums(toms)",
+          "rms": -27.9
+        },
+        {
+          "t": 12.4,
+          "sec": "A",
+          "kind": "A",
+          "bars": 16,
+          "L": 1,
+          "layers": "pad+bass+drums(toms)",
+          "rms": -19.5
+        }
+      ],
+      "file": "compose_boss-1.wav"
+    }
+  ]
+}

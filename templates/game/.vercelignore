@@ -1,0 +1,12 @@
+.clock
+timeline.tsv
+SEED.txt.bak
+.ship.lock
+lab/
+work/
+*.wav
+*.psd
+*.blend
+CONTRACT.md
+DIRECTION.md
+AGENTS.md

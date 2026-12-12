@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>VBL clay lab</title>
+<style>
+  html,body{margin:0;height:100%;background:#cfe8ff;overflow:hidden;font-family:system-ui,-apple-system,Segoe UI,sans-serif}
+  canvas{display:block;width:100vw;height:100vh;height:100dvh}
+  nav{position:fixed;left:6px;bottom:6px;display:flex;gap:4px;flex-wrap:wrap;max-width:96vw;z-index:3}
+  nav a{background:#fff8ee;color:#2e1832;border-radius:8px;padding:5px 8px;font:700 12px system-ui;text-decoration:none;box-shadow:0 2px 0 rgba(46,24,50,.3)}
+  nav a.on{background:#2e1832;color:#fff8ee}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<nav id="nav"></nav>
+<!-- Shim: the globals the game template gives a pack (cv, ctx, W, H, U, CX, CY, t, THEME, on, shake, state, snap, GAME, text). -->
+<script>
+const Q = new URLSearchParams(location.search);
+const cv = document.getElementById('c'), ctx = cv.getContext('2d');
+let W, H, U, CX, CY, t = 0, shake = 0, state = 'play', snap = null;
+const THEME = { bg: '#2e1832', fg: '#ffffff', accent: '#ffd34d', players: ['#77ccff', '#ff8ad8', '#7fffb0', '#ffb347'], hintCol: '#cfe' };
+const GAME = {};
+const hooks = {}; const on = (k, f) => (hooks[k] = hooks[k] || []).push(f); const emit = (k, ...a) => (hooks[k] || []).forEach(f => f(...a));
+function resize(){ const dpr = Math.min(devicePixelRatio || 1, 2); W = innerWidth; H = innerHeight; cv.width = W * dpr; cv.height = H * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0); U = Math.min(W / 80, H / 100); CX = W / 2; CY = H / 2; }
+addEventListener('resize', resize); resize();
+function text(s, x, y, size, col = THEME.fg, weight = 700, align = 'center'){ ctx.fillStyle = col; ctx.font = `${weight} ${size}px system-ui,-apple-system,Segoe UI,sans-serif`; ctx.textAlign = align; ctx.textBaseline = 'middle'; ctx.fillText(s, x, y, W * 0.94); }
+</script>
+<script src="../code/world3d.js"></script>
+<script src="../code/clay3d.js"></script>
+<script src="clay-recipes.js"></script>
+<script>
+// Clay lab: iterate a character or prop in the game's own lighting. ?item=fox|house|tree|pine|bush|rock|flowers|fence|all  &look=clay|ceramic|vinyl|velvet|candy
+//   &act=idle|run|jump|hit|cheer|sleep  &view=front|back|side|3q  &spin=1 (turntable)  &zoom=1.4
+const ITEM = Q.get('item') || 'fox', LOOK = Q.get('look') || 'clay', ACT = Q.get('act') || 'idle', VIEW = Q.get('view') || '3q', SPIN = Q.get('spin') === '1';
+const nav = document.getElementById('nav'); if (Q.get('nav') === '0') nav.style.display = 'none';
+const L = (k, v) => { const p = new URLSearchParams(location.search); p.set(k, v); return '?' + p; };
+nav.innerHTML = [['fox', L('item', 'fox')], ['house', L('item', 'house')], ['all', L('item', 'all')], ['clay', L('look', 'clay')], ['ceramic', L('look', 'ceramic')], ['vinyl', L('look', 'vinyl')], ['velvet', L('look', 'velvet')],
+  ...['idle', 'run', 'jump', 'hit', 'cheer'].map(a => [a, L('act', a)]), ['spin', L('spin', SPIN ? '0' : '1')]].map(([l, h]) => `<a href="${h}">${l}</a>`).join('');
+const YAW = { front: 0, back: Math.PI, side: Math.PI / 2, '3q': 0.6 }[VIEW] ?? 0.6;
+let root = null, items = [];
+W3.go(() => {
+  W3.look('candy', { override: { sky: ['#8fcdff', '#ffe7c4'], ground: '#7cc864' } });
+  W3.lit({ sun: 3.0, sky: 0.55, catcher: false, shadowRes: 2048, exposure: 0.95 });
+  W3.post({ tilt: false, grain: 0.02, vignette: 0.7, bloom: 0.2, grade: 'warm' });
+  const T = W3.THREE;
+  const ground = new T.Mesh(new T.CylinderGeometry(9, 9, 0.4, 64), CLAY.material('velvet', { col: '#7cc864' })); ground.position.y = -0.2; ground.receiveShadow = true; W3.scene.add(ground);
+  const R = CLAY_RECIPES;
+  const make = (name, x, z) => { let m;
+    if (name === 'fox') { m = R.fox({ look: LOOK }); CLAY.act(m, ACT); }
+    else if (name === 'house') m = R.house();
+    else if (name === 'fence') m = R.fence();
+    else { m = R[name + 'Kit']({ look: LOOK === 'clay' ? undefined : LOOK }).build(); }
+    m.position.set(x, 0, z); W3.scene.add(m); items.push(m); return m; };
+  if (ITEM === 'all') { [['house', -1.6, -1.2], ['fox', 0.9, 0.6], ['tree', 2.6, -1.6], ['pine', -3.2, -2.2], ['bush', -2.2, 0.9], ['rock', 2.6, 0.9], ['flowers', -0.6, 1.4], ['fence', 0.5, -2.6]].forEach(a => make(...a));
+    W3.cam.diorama({ size: 6.2 * (+Q.get('zoom') || 1), yaw: -0.35, pitch: 0.55, lag: 99 }); W3.cam.target(0, 0.8, -0.3, true); }
+  else { root = make(ITEM, 0, 0); const h = ITEM === 'house' ? 1.2 : ITEM === 'fox' ? 0.75 : 0.9;
+    W3.cam.diorama({ size: (ITEM === 'house' ? 3.6 : 2.2) / (+Q.get('zoom') || 1), yaw: YAW, pitch: 0.28, lag: 99 }); W3.cam.target(0, h, 0, true); }
+  window.__lab = { items, tris: items.map(m => { let n = 0; m.traverse(c => { if (c.isMesh) n += (c.geometry.index ? c.geometry.index.count : c.geometry.attributes.position.count) / 3 * (c.count || 1); }); return n; }) };
+});
+let lastT = performance.now() / 1000;
+function loop(){
+  const now = performance.now() / 1000, dt = Math.min(0.05, now - lastT); lastT = now; t += dt;
+  ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, cv.width, cv.height); ctx.restore();
+  if (W3.ok && root && SPIN) root.rotation.y += dt * 0.8;
+  if (W3.ok && Q.get('stats') === '1') text(`${W3.stats.ms} ms · ${W3.stats.calls} calls · ${(W3.stats.tris / 1000).toFixed(1)}k tris · ${W3.stats.fps} fps`, 10, H - 50, 11, '#2e1832', 700, 'left');
+  if (W3.failed) text('three.js failed to load', CX, CY, 16, '#2e1832');
+  emit('draw', {});
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>

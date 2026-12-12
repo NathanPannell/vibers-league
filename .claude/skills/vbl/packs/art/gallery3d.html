@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>VBL world3d gallery</title>
+<style>
+  html,body{margin:0;height:100%;background:#2e1832;overflow:hidden;font-family:system-ui,-apple-system,Segoe UI,sans-serif}
+  canvas{display:block;width:100vw;height:100vh;height:100dvh}
+  nav{position:fixed;left:6px;bottom:6px;display:flex;gap:4px;flex-wrap:wrap;max-width:96vw;z-index:3}
+  nav a{background:#f6e7cf;color:#2e1832;border-radius:8px;padding:5px 8px;font:700 12px system-ui;text-decoration:none;box-shadow:0 2px 0 rgba(46,24,50,.35)}
+  nav a.on{background:#2e1832;color:#f6e7cf}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<nav id="nav"></nav>
+<!-- Shim: the globals the game template gives a pack (cv, ctx, W, H, U, CX, CY, t, THEME, on, shake, state, snap, GAME, text). -->
+<script>
+const Q = new URLSearchParams(location.search);
+const cv = document.getElementById('c'), ctx = cv.getContext('2d');
+let W, H, U, CX, CY, t = 0, shake = 0, state = 'play', snap = null;
+const THEME = { bg: '#2e1832', fg: '#ffffff', accent: '#ffd34d', players: ['#77ccff', '#ff8ad8', '#7fffb0', '#ffb347'], hintCol: '#cfe' };
+const GAME = {};
+const hooks = {}; const on = (k, f) => (hooks[k] = hooks[k] || []).push(f); const emit = (k, ...a) => (hooks[k] || []).forEach(f => f(...a));
+function resize(){ const dpr = Math.min(devicePixelRatio || 1, 2); W = innerWidth; H = innerHeight; cv.width = W * dpr; cv.height = H * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0); U = Math.min(W / 80, H / 100); CX = W / 2; CY = H / 2; }
+addEventListener('resize', resize); resize();
+function text(s, x, y, size, col = THEME.fg, weight = 700, align = 'center'){ ctx.fillStyle = col; ctx.font = `${weight} ${size}px system-ui,-apple-system,Segoe UI,sans-serif`; ctx.textAlign = align; ctx.textBaseline = 'middle'; ctx.fillText(s, x, y, W * 0.94); }
+</script>
+<script src="../code/world3d.js"></script>
+<script>
+// ------------------------------------------------------------------ gallery
+const VIEW = Q.get('view') || 'materials', LOOK = Q.get('look') || 'clay';
+if (Q.get('autodpr') === '0') W3.autoDpr = false;
+const nav = document.getElementById('nav'); if (Q.get('nav') === '0') nav.style.display = 'none';
+const links = [['materials', 'view=materials'], ['animations', 'view=anims'], ['scene: clay', 'view=scene&look=clay'], ['scene: candy', 'view=scene&look=candy'], ['scene: ink', 'view=scene&look=ink'], ['scene, no post', 'view=scene&post=0']];
+nav.innerHTML = links.map(([l, q]) => `<a href="?${q}" class="${location.search.slice(1) === q || (!location.search && l === 'materials') ? 'on' : ''}">${l}</a>`).join('');
+const tm = () => performance.now() / 1000;
+const ink = () => W3.pal.ink || '#2e1832';
+function pill(s, x, y, size, bg = 'rgba(46,24,50,.86)', fg = '#f6e7cf'){
+  ctx.font = `800 ${size}px system-ui,Segoe UI,sans-serif`; const w = ctx.measureText(s).width + size * 1.1, h = size * 1.7;
+  ctx.fillStyle = bg; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x - w / 2, y - h / 2, w, h, h / 2) : ctx.rect(x - w / 2, y - h / 2, w, h); ctx.fill(); text(s, x, y + 1, size, fg, 800);
+}
+let scn = null, jsMs = 0, jsN = 0;
+window.__perf = () => ({ bench: W3.ok ? W3.bench(90) : 0, ...W3.stats, gameJs: +(jsMs / Math.max(1, jsN)).toFixed(3), view: VIEW, look: LOOK, w: innerWidth, h: innerHeight });
+
+// ---------------- shelves: one plinth per item, labels in 2D via W3.toScreen ----------------
+function shelf(items){
+  const port = innerWidth < innerHeight, cols = port ? 2 : 3, sp = 3.4, rows = Math.ceil(items.length / cols);
+  W3.cam.diorama({ size: port ? 7.3 : 9.4, yaw: port ? -0.2 : -0.42, pitch: port ? 0.95 : 0.6, lag: 99 });
+  W3.cam.target(0, 0.6, 0.2, true); W3.fog(14, 26);
+  const P = W3.pal, slab = W3.geo.rbox(2.6, 0.5, 2.6, 0.14, 4);
+  const list = items.map((it, i) => { const c = i % cols, r = Math.floor(i / cols); it.x = (c - (cols - 1) / 2) * sp; it.z = (r - (rows - 1) / 2) * sp; return { x: it.x, y: -0.25, z: it.z, col: i % 2 ? P.p2 : W3.shadeMix(P.p2, P.ground, 0.25) }; });
+  W3.instanced(slab, W3.mat.clay('#ffffff', { boil: 0, lump: 0.02 }), list);
+  W3.mesh(W3.geo.rbox(cols * sp + 1, 0.6, rows * sp + 1, 0.3, 4), W3.mat.clay(P.ground, { boil: 0, strata: 9, scale: 2 }), 0, -0.75, 0);
+  return items;
+}
+W3.shadeMix = (a, b, k) => { const A = parseInt(a.slice(1), 16), B = parseInt(b.slice(1), 16), m = s => Math.round(((A >> s) & 255) * (1 - k) + ((B >> s) & 255) * k); return '#' + [16, 8, 0].map(s => m(s).toString(16).padStart(2, '0')).join(''); };
+
+const VIEWS = {};
+VIEWS.materials = () => {
+  const P = W3.pal; let jel, clay, gem, ball, candy, toon;
+  const items = shelf([
+    { name: 'jelly', sub: 'impact ripples, fresnel, SSS', init(it){ jel = W3.body(W3.mat.jelly(P.p1, { face: true }), { tint: P.p1 }); jel.position.set(it.x, 0, it.z); jel.rotation.y = 0.35; },
+      tick(it, T){ if (T % 1.6 < 0.02 + 1 / 60 && T % 1.6 >= 0.02) W3.hit(jel, 1, 0, 0.9); } },
+    { name: 'clay', sub: '10 fps boil, thumbprints', init(it){ clay = W3.body(W3.mat.clay(P.p3), { geo: W3.geo.bean(0.5, 0.45) }); clay.position.set(it.x, 0, it.z); } },
+    { name: 'glass', sub: 'fake refraction + dispersion', init(it){ gem = W3.mesh(W3.geo.gem(0.62), W3.mat.glass(P.accent, { flat: true }), it.x - 0.45, 0.8, it.z); ball = W3.mesh(W3.geo.blob(0.38, 4), W3.mat.glass(P.p3), it.x + 0.55, 0, it.z + 0.4); },
+      tick(it, T){ gem.rotation.y = T * 0.8; gem.position.y = 0.8 + Math.sin(T * 2) * 0.1; W3.shadow(gem.position.x, it.z, 0.5, 0.35, P.accent); W3.shadow(it.x + 0.55, it.z + 0.4, 0.4, 0.4, P.p3); } },
+    { name: 'candy', sub: 'swirl seen inside', init(it){ candy = W3.mesh(W3.geo.blob(0.55, 4), W3.mat.candy(P.p1), it.x, 0, it.z); }, tick(it, T){ candy.rotation.y = T * 0.6; W3.shadow(it.x, it.z, 0.55, 0.5, P.p1); } },
+    { name: 'toon + ink', sub: 'bands, hatching, boiling line', init(it){ toon = W3.body(W3.mat.toon(P.accent), { geo: W3.geo.bean(0.42, 0.5), ink: { width: 2.6 } }); toon.position.set(it.x, 0, it.z); toon.rotation.y = -0.5; } },
+    { name: 'ghost', sub: 'replays, 1 draw call for all', tick(it, T){ const a = T * 1.3; W3.ghost(it.x + Math.cos(a) * 0.6, 0, it.z + Math.sin(a) * 0.6, { key: 'g', name: 'KAR', alpha: 0.6, col: P.p2 }); } },
+  ]);
+  return { items };
+};
+VIEWS.anims = () => {
+  const P = W3.pal; const st = {};
+  const items = shelf([
+    { name: 'hop: stretch + land squash', init(it){ st.hop = W3.body(W3.mat.jelly(P.p1, { face: true }), { tint: P.p1 }); st.hop.position.set(it.x, 0, it.z); st.hopT = 0; },
+      tick(it, T, dt){ const b = st.hop, ph = T % 1.1; const y = ph < 0.55 ? Math.sin(ph / 0.55 * Math.PI) * 1.3 : 0;
+        if (ph < st.hopT) W3.jump(b); if (ph >= 0.55 && st.hopT < 0.55) W3.land(b, 1); st.hopT = ph; b.position.y = y; } },
+    { name: 'wobble on hit', init(it){ st.wob = W3.body(W3.mat.toon(P.p3), { geo: W3.geo.bean(0.45, 0.4), ink: { width: 2.4 } }); st.wob.position.set(it.x, 0, it.z); },
+      tick(it, T){ if (T % 1.4 < 1 / 60) W3.hit(st.wob, 1, 0.3, 1.2), shake = Math.max(shake, 3); } },
+    { name: 'splat on death', init(it){ st.spl = W3.body(W3.mat.jelly(P.p1, { face: true }), { tint: P.p1 }); st.spl.position.set(it.x, 0, it.z); st.splT = 0; },
+      tick(it, T){ const ph = T % 2.6; if (ph < st.splT) { st.spl.visible = true; W3.clearFxAt = 0; }
+        if (ph >= 1.2 && st.splT < 1.2) { st.spl.visible = false; W3.splat(it.x, 0, it.z, P.p1, { as: 'jelly', n: 26, life: 1.3 }); shake = Math.max(shake, 8); } st.splT = ph; } },
+    { name: 'shatter (glass)', init(it){ st.gl = W3.mesh(W3.geo.gem(0.6), W3.mat.glass(P.accent, { flat: true }), it.x, 0.7, it.z); st.glT = 0; },
+      tick(it, T){ const ph = T % 2.4; st.gl.rotation.y = T; if (ph < st.glT) st.gl.visible = true;
+        if (ph >= 1.1 && st.glT < 1.1) { st.gl.visible = false; W3.shatter(it.x, 0.4, it.z, P.accent, { n: 22 }); } st.glT = ph; if (st.gl.visible) W3.shadow(it.x, it.z, 0.45, 0.35, P.accent); } },
+    { name: 'idle breathing (clay)', init(it){ st.br = W3.body(W3.mat.clay(P.p2), { geo: W3.geo.blob(0.55, 4) }); st.br.position.set(it.x - 0.6, 0, it.z); st.br2 = W3.body(W3.mat.clay(P.p3), { geo: W3.geo.bean(0.4, 0.3) }); st.br2.position.set(it.x + 0.6, 0, it.z + 0.3); } },
+    { name: 'ghosts + name tags', tick(it, T){ ['ZOK', 'MIR', 'BEL'].forEach((n, i) => { const a = T * 0.9 + i * 2.1, h = Math.abs(Math.sin(T * 5 + i)) * 0.5;
+        W3.ghost(it.x + Math.cos(a) * 0.75, h, it.z + Math.sin(a) * 0.75, { key: n, name: n, hop: false, alpha: 0.55, col: [P.p2, P.accent, P.p3][i] }); }); } },
+  ]);
+  return { items };
+};
+
+// ---------------- the mock game: jelly hopper on a clay diorama, glass gems, 5 ghost replays ----------------
+VIEWS.scene = () => {
+  const P = W3.pal, LANES = [-2, -1, 0, 1, 2], DX = 1.3, DZ = 1.35, ROWS = 64;
+  let s = 7; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  // course: rows of stepping-stone tiles; a lane path the hero follows; boulder rows
+  const path = [2]; for (let r = 1; r < ROWS; r++) { const l = path[r - 1] + (rnd() < 0.35 ? (rnd() < 0.5 ? -1 : 1) : 0); path.push(Math.max(0, Math.min(4, l))); }
+  const tiles = [], gems = [], rocks = [];
+  for (let r = 0; r < ROWS; r++) { const roll = r > 3 && r % 5 === 0;
+    for (let l = 0; l < 5; l++) if (l === path[r] || rnd() < 0.55 || roll) tiles.push({ x: LANES[l] * DX, y: -0.2, z: -r * DZ, col: roll ? W3.shadeMix(P.ground, P.ink, 0.12) : (r + l) % 2 ? P.p2 : W3.shadeMix(P.p2, P.p3, 0.35), ry: (rnd() - 0.5) * 0.08 });
+    if (r > 2 && r % 3 === 1) gems.push({ r, l: path[r], m: null, got: false });
+    if (roll) rocks.push({ r, speed: (rnd() < 0.5 ? -1 : 1) * (2.2 + rnd()), off: rnd() * 10 });
+  }
+  const INK = LOOK === 'ink', M = INK ? (c, o) => W3.mat.toon(c, { hatch: 0.6 }) : W3.mat.clay, IK = INK ? { ink: { width: 2 } } : {};
+  W3.instanced(W3.geo.rbox(1.18, 0.4, 1.2, 0.14, 4), M('#ffffff', { boil: 0.012, lump: 0.04 }), tiles, IK);
+  const board = W3.mesh(W3.geo.rbox(9.4, 1.4, ROWS * DZ + 6, 0.5, 6), (INK ? W3.mat.toon : W3.mat.clay)(P.ground, { boil: 0, strata: 7, scale: 3, prints: 0.6 }), 0, -1.12, -ROWS * DZ / 2 + 2);
+  // side dressing: clay lollipop trees + pebbles (instanced: 3 draw calls total)
+  const crowns = [], trunks = [], pebbles = [];
+  for (let r = 0; r < ROWS; r += 1) for (const side of [-1, 1]) { if (rnd() < 0.45) continue; const x = side * (4.0 + rnd() * 0.5), z = -r * DZ + rnd() * 0.6, h = 0.5 + rnd() * 0.5;
+    trunks.push({ x, y: h / 2 - 0.4, z, sx: 1, sy: h, sz: 1, col: W3.shadeMix(P.ink, P.ground, 0.45) }); crowns.push({ x, y: h - 0.1 + 0.25, z, s: 0.85 + rnd() * 0.5, col: rnd() < 0.5 ? P.p3 : W3.shadeMix(P.p3, P.p2, 0.3) }); }
+  for (let i = 0; i < 70; i++) pebbles.push({ x: (rnd() - 0.5) * 8.6, y: -0.4, z: -rnd() * ROWS * DZ, s: 0.5 + rnd() * 0.8, sy: 0.5, col: rnd() < 0.5 ? P.p2 : W3.shadeMix(P.ground, P.ink, 0.25) });
+  W3.instanced(new THREE_.CylinderGeometry(0.09, 0.13, 1, 6), M('#ffffff', { boil: 0 }), trunks, IK);
+  W3.instanced(W3.geo.blob(0.42, 2), M('#ffffff', { boil: 0.02, lump: 0.12 }), crowns, IK);
+  W3.instanced(W3.geo.blob(0.16, 1), M('#ffffff', { boil: 0 }), pebbles);
+  for (const g of gems) { g.m = W3.mesh(W3.geo.gem(0.42), W3.mat.glass(P.accent, { flat: true }), LANES[g.l] * DX, 0.75, -g.r * DZ); }
+  for (const k of rocks) { k.m = W3.body(M(INK ? P.p1 : W3.shadeMix(P.ink, P.p2, 0.5), { lump: 0.14 }), { geo: W3.geo.blob(0.55, 3), breathe: 0, shadow: 0.7, ink: INK && { width: 2.4 } }); k.m.userData.groundY = 0; }
+  const hero = W3.body(W3.mat.jelly(P.p1, { face: true }), { tint: P.p1 });
+  const port = innerWidth < innerHeight;
+  W3.cam.diorama({ size: port ? 8.4 : 11, yaw: port ? -0.3 : -0.55, pitch: 0.66, lag: 5 }); W3.fog(port ? 7 : 9, port ? 15 : 18);
+  if (Q.get('post') !== '0') W3.post({ focus: 0.5, band: 0.18, blur: 1, grain: 0.045, grade: Q.get('grade') || 'warm', bloom: Q.has('bloom') ? +Q.get('bloom') : 0.45 });
+  const NAMES = ['ZOK', 'MIRA', 'BEL', 'TOTO', 'KAI'], GOFF = [-0.55, 0.35, -1.2, 0.8, -0.25], GLANE = [0, -1, 1, 1, -1];
+  const HOP = 0.42, EXTRA = +(Q.get('ghosts') || 0);
+  const posAt = (time, lane0 = 0) => {                // hop k happens over [k*HOP, k*HOP + 0.3]
+    const k = Math.max(0, Math.floor(time / HOP)), f = Math.min(1, (time - k * HOP) / 0.3);
+    const ra = Math.min(ROWS - 1, k), rb = Math.min(ROWS - 1, k + 1);
+    const la = Math.max(0, Math.min(4, path[ra] + lane0)), lb = Math.max(0, Math.min(4, path[rb] + lane0));
+    const e = f * f * (3 - 2 * f);
+    return { x: (LANES[la] + (LANES[lb] - LANES[la]) * e) * DX, z: -(ra + (rb - ra) * e) * DZ, y: Math.sin(f * Math.PI) * 0.9 * (rb > ra ? 1 : 0), f, k };
+  };
+  let score = 0, dead = -1, lastK = -1, floats = [];
+  const st = { t0: tm() };
+  return {
+    tick(T, dt){
+      let tt = T % 30; if (tt < st.prev) { score = 0; dead = -1; lastK = -1; hero.visible = true; gems.forEach(g => { g.got = false; g.m.visible = true; }); W3.clearFx(); } st.prev = tt;
+      const deathT = 21.5, alive = !(tt > deathT && tt < 25);
+      const runT = tt < deathT ? tt : tt >= 25 ? tt - 3.5 : deathT;
+      const p = posAt(runT);
+      if (alive) {
+        hero.visible = true; hero.position.set(p.x, p.y, p.z);
+        W3.face(hero, 0.0001 + (posAt(runT + 0.05).x - p.x), -1, 0.3);
+        if (p.k !== lastK) { if (lastK >= 0) W3.land(hero, 0.8); W3.jump(hero, 0.8); lastK = p.k;
+          const g = gems.find(g => g.r === p.k && !g.got); if (g) { g.got = true; g.m.visible = false; score += 5; W3.shatter(g.m.position.x, 0.6, g.m.position.z, P.accent, { n: 10, power: 0.5 }); floats.push({ s: '+5', x: p.x, z: p.z, t: 0 }); }
+          else score += 1; }
+      } else if (dead < 0) { dead = tt; hero.visible = false; W3.splat(p.x, 0, p.z, P.p1, { as: 'jelly', n: 30, power: 1.2 }); shake = 14; }
+      if (alive && tt > 25 && dead >= 0) dead = -1;
+      W3.cam.target(p.x * 0.35, 0, p.z - 1.6);
+      // boulders roll across their row; one is timed to hit the hero at deathT
+      for (const k of rocks) { const z = -k.r * DZ; let x = ((T * k.speed + k.off) % 14 + 14) % 14 - 7;
+        if (Math.abs(k.r - posAt(deathT).k) <= 0) x = posAt(deathT).x + (tt - deathT) * 4 - 0.2;
+        k.m.position.set(x, 0, z); k.m.rotation.z = -x / 0.55; }
+      // gems spin + bob + coloured shadow
+      for (const g of gems) if (!g.got) { g.m.rotation.y = T * 1.6 + g.r; g.m.position.y = 0.75 + Math.sin(T * 2.4 + g.r) * 0.08; W3.shadow(g.m.position.x, g.m.position.z, 0.32, 0.4, P.accent); }
+      // 5 ghost replays of the same course, offset in time and lane, with name tags
+      for (let i = 0; i < EXTRA; i++) { const g = posAt(Math.max(0, runT - 1.5 - i * 0.37), (i % 5) - 2); W3.ghost(g.x + ((i * 7) % 5 - 2) * 0.12, g.y, g.z, { key: 'x' + i, hop: false, alpha: 0.45, col: P.p2 }); }
+      NAMES.forEach((n, i) => { const g = posAt(Math.max(0, runT + GOFF[i] + (i === 2 && tt > 14 ? -9 : 0)), GLANE[i]); if (i === 2 && tt > 14 && tt < 17) return;
+        W3.ghost(g.x, g.y, g.z, { key: n, name: n, hop: false, alpha: 0.62, col: [P.p2, '#d9ccff', '#ffe2b8', P.p2, '#ccefff'][i] }); });
+      floats = floats.filter(f => (f.t += dt) < 0.9);
+      st.score = score; st.tt = tt; st.dead = !alive; st.hero = p;
+    },
+    draw(){
+      const big = Math.max(26, U * 7.5), small = Math.max(12, U * 2.6);
+      text(String(st.score), CX, Math.max(44, U * 9), big, P.ink, 900);
+      text('BEST 212', 14, 24, small, P.ink, 700, 'left');
+      const rows = [['MIRA', st.score + 6], ['YOU', st.score], ['ZOK', Math.max(0, st.score - 3)], ['TOTO', Math.max(0, st.score - 7)], ['KAI', Math.max(0, st.score - 9)]].sort((a, b) => b[1] - a[1]);
+      const x = W - 14, y0 = Math.max(70, U * 13);
+      text('LIVE · 6', x, y0, small * 0.95, P.p1, 900, 'right');
+      rows.forEach((r, n) => text(`${r[0]}  ${r[1]}`, x, y0 + (n + 1) * small * 1.3, small * 0.92, r[0] === 'YOU' ? P.p1 : P.ink, 800, 'right'));
+      for (const f of floats) { const pt = W3.toScreen(f.x, 1.6 + f.t * 1.4, f.z); if (pt) { ctx.globalAlpha = Math.min(1, (0.9 - f.t) * 3); text(f.s, pt[0], pt[1], Math.max(16, U * 4), P.ink, 900); ctx.globalAlpha = 1; } }
+      if (st.dead) pill('SPLAT! respawn…', CX, CY * 0.62, Math.max(16, U * 4), P.ink, P.p2);
+      if (st.tt < 3) pill('TAP = HOP', CX, H - Math.max(70, U * 12), Math.max(14, U * 3.2));
+    },
+  };
+};
+let THREE_;
+W3.go(() => {
+  THREE_ = W3.THREE; W3.look(LOOK);
+  scn = VIEWS[VIEW] ? VIEWS[VIEW]() : VIEWS.materials();
+  if (scn.items) for (const it of scn.items) it.init && it.init(it);
+  if (Q.get('env') === 'capture') W3.captureEnv(0, 1.4, VIEW === 'scene' ? -6 : 0);
+});
+let lastT = tm(), T0 = tm();
+function loop(){
+  const now = tm(), dt = Math.min(0.05, now - lastT); lastT = now; t += dt; shake = Math.max(0, shake - dt * 30);
+  ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, cv.width, cv.height); ctx.restore();
+  if (scn){
+    const j0 = performance.now(), T = now - T0;
+    if (scn.items) { for (const it of scn.items) it.tick && it.tick(it, T, dt); } else scn.tick(T, dt);
+    jsMs += performance.now() - j0; jsN++;
+    if (scn.items) for (const it of scn.items) { const pt = W3.toScreen(it.x, -0.2, it.z + 1.35); if (pt) { const f = Math.max(11, Math.min(14, W / 34)); pill(it.name, pt[0], pt[1], f); if (it.sub && W > 360) text(it.sub, pt[0], pt[1] + f * 1.6, f * 0.8, W3.pal.ink, 600); } }
+    else scn.draw();
+    if (Q.get('hud') !== '0' && Q.get('stats') === '1') text(`${W3.stats.ms} ms · ${W3.stats.calls} calls · ${(W3.stats.tris / 1000).toFixed(1)}k tris · dpr ${W3.stats.dpr} · ${W3.stats.fps} fps`, 10, H - 50, 11, W3.pal.ink, 700, 'left');
+  } else if (W3.failed) text('three.js failed to load', CX, CY, 16, '#fff');
+  emit('draw', {});
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
