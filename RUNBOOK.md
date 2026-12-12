@@ -15,6 +15,20 @@ The minimal sequence for the day, from dry runs. Every command here was run for 
 - **Know how to roll back:** `bin/rollback.sh` (4 s measured).
 - Finish prep by 2026-12-11; check every login the night before; check plan limits ("a rate limit at minute 40 ends your build").
 
+## The organisers' app guide (VBL Viber App Guide, received 2026-12-12)
+
+How the VIBERS League app works on the night. What it adds to the prep guide:
+
+- **Headphones: wired, or laptop speakers. No Bluetooth** ("they can take over your mic halfway through the show"). This replaces "noise-cancelling headphones" above unless they are wired.
+- **Desktop Chrome or Edge, up to date, in a separate browser profile** with no personal tabs or bookmarks. Everything on the shared screen is recorded and may be streamed: never open `.env`, tokens or dashboards with keys on screen.
+- **Before opening the link (15+ min early, setup takes ~5 min):** Do Not Disturb on; quit Zoom, Teams, Slack huddles and any dictation/voice tool; laptop plugged in; wired connection if possible.
+- **Setup flow:** name → lobby (read the recording release, "I agree. Set me up") → "Start camera and mic", Allow, talk until the bars move → record a **10–45 s intro** in the middle of the portrait frame (speak slowly, show personality; re-record if it says no sound) → close personal tabs, "Share my screen" (Entire screen if the page asks) → "I am ready" → wait for the host with the tab open and sharing.
+- **Show order:** opening + intro videos → questions (mic opens only when the host opens it) → brief read aloud, thinking time, **one question each** → clock starts, seed phrase shows under "Seed phrase · Put it in your first commit" → `bin/bell.sh` → two host check-ins (mic opens) → halftime: clock stops, twist read, clock runs → buzzer: hands off, keep sharing → demo (audience tests from a QR code) → vote → ranking. If you win: "Look at your camera", 5-to-1 countdown, smile.
+- **Live URL:** paste it in the side panel **and click Save**, before the buzzer. For VBL 002 that is `https://game.nathanpannell.com`. Paste it early (it can be updated) so a late scramble can't miss it.
+- **Side panel during the build:** clock, brief (and the twist after halftime), live URL field, mic bar (moves even while closed), "Screen share: Live".
+- **If something breaks:** mic stopped → "Restart my mic" (no reload); screen share dropped → "Share screen" again; reload/disconnect → open the same link, "Rejoin the room" (seat kept); "not connected" for over a minute → reload and rejoin; browser re-asks → Allow (camera icon in the address bar if blocked). Room closed → message the host.
+- **At the end:** keep the tab open until the host ends the show, then "Close the room".
+
 ## Night before (2026-12-11)
 
 - [ ] `bin/new-game.sh vbl-002` (or the name you want in the QR code). It creates the repo, the Vercel project, analytics and a live placeholder. Optional: `bin/pack-leaderboard.sh` from the game folder if the database ahead is confirmed OK.
@@ -158,7 +172,7 @@ At 55:00 stop features. Final `ship.sh`, then:
 - confirm everything the user asked for is visible at 375x812;
 - wipe test rows.
 
-Then paste the URL into the VIBERS League app. At 60:00 nothing else gets pushed.
+Then paste the URL into the VIBERS League app's side panel and click Save. At 60:00 nothing else gets pushed; hands off, keep the screen shared for demos.
 
 ## After the episode
 
